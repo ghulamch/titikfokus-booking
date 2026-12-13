@@ -48,6 +48,7 @@ export async function initDatabase({ force = false } = {}) {
           public.promo_target_payment_methods,
           public.promo_target_spaces,
           public.promos,
+          public.pricing_settings,
           public.holiday_dates,
           public.weekend_days,
           public.venue_facilities,
