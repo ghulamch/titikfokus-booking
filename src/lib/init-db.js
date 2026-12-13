@@ -17,9 +17,9 @@ export async function initDatabase({ force = false } = {}) {
     if (!force && globalThis.__cinepolosSchemaUpgradedV2) {
       try {
         const quickCheck = await query(
-          `SELECT (SELECT COUNT(*) FROM public.spaces)::int AS s_cnt, (SELECT COUNT(*) FROM public.venues)::int AS v_cnt`
+          `SELECT (SELECT COUNT(*) FROM public.spaces)::int AS s_cnt, (SELECT COUNT(*) FROM public.rooms)::int AS r_cnt`
         );
-        if (quickCheck.rows[0]?.s_cnt > 0 && quickCheck.rows[0]?.v_cnt > 0) {
+        if (quickCheck.rows[0]?.s_cnt > 0 && quickCheck.rows[0]?.r_cnt > 0) {
           globalThis.__cinepolosDbInitialized = true;
           return { success: true, fastSkipped: true };
         }
@@ -28,17 +28,11 @@ export async function initDatabase({ force = false } = {}) {
       }
     }
 
-    // Auto-migrate legacy cinema columns/tables if upgrading from cinema-ticketing
+    // Auto-migrate legacy cinema columns/tables and drop unused promo/calendar tables
     try {
       await query(`
         DO $$
         BEGIN
-          IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='promos' AND column_name='target_movie_id') THEN
-            ALTER TABLE public.promos RENAME COLUMN target_movie_id TO target_space_id;
-          END IF;
-          IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='promos' AND column_name='target_movie_ids') THEN
-            ALTER TABLE public.promos RENAME COLUMN target_movie_ids TO target_space_ids;
-          END IF;
           IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='cinema_id')
              AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='venue_id') THEN
             ALTER TABLE public.users RENAME COLUMN cinema_id TO venue_id;
@@ -48,6 +42,18 @@ export async function initDatabase({ force = false } = {}) {
             ALTER TABLE public.bookings RENAME COLUMN schedule_id TO slot_id;
           END IF;
         END $$;
+      `);
+      await query(`
+        DROP TABLE IF EXISTS
+          public.promo_target_payment_methods,
+          public.promo_target_spaces,
+          public.promos,
+          public.holiday_dates,
+          public.weekend_days,
+          public.venue_facilities,
+          public.facilities,
+          public.venues
+        CASCADE;
       `);
       const hasLegacyMovies = await query(
         `SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='movies') AS legacy`
@@ -95,26 +101,11 @@ export async function initDatabase({ force = false } = {}) {
     `);
     await query(`ALTER TABLE public.users ALTER COLUMN phone_number DROP NOT NULL`).catch(() => {});
 
-    // 2. Table venues (Single-Venue Working Space Profile)
-    await query(`
-      CREATE TABLE IF NOT EXISTS public.venues (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(255) NOT NULL,
-        city VARCHAR(100) NOT NULL,
-        address TEXT NOT NULL,
-        open_hours VARCHAR(100) DEFAULT '08:00 - 24:00 WIB',
-        facilities TEXT DEFAULT 'High-Speed Wi-Fi 1 Gbps, Coffee & Tea Bar, Smart Locker, Mushola, Printing Corner'
-      );
-    `);
-    await query(`ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS open_hours VARCHAR(100) DEFAULT '08:00 - 24:00 WIB'`);
-    await query(`ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS category_prices JSONB DEFAULT '{"INDIVIDUAL_DESK":25000,"GROUP_DESK":45000,"STUDY_ROOM":85000,"COLLABORATE_ROOM":150000}'::jsonb`);
-    await query(`ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS facilities TEXT DEFAULT 'High-Speed Wi-Fi 1 Gbps, Coffee & Tea Bar, Smart Locker, Mushola, Printing Corner'`);
-
-    // 3. Table rooms (Zones / Meeting Rooms / Private Offices inside the single venue)
+    // 2. Table rooms (Floors / Zones inside the single hardcoded venue)
     await query(`
       CREATE TABLE IF NOT EXISTS public.rooms (
         id SERIAL PRIMARY KEY,
-        venue_id INTEGER NOT NULL,
+        venue_id INTEGER NOT NULL DEFAULT 1,
         name VARCHAR(100) NOT NULL,
         room_type VARCHAR(50) DEFAULT 'OPEN_DESK',
         total_capacity INTEGER NOT NULL,
@@ -123,8 +114,7 @@ export async function initDatabase({ force = false } = {}) {
         weekend_surcharge INTEGER DEFAULT 10000,
         holiday_surcharge INTEGER DEFAULT 10000,
         vip_surcharge INTEGER DEFAULT 15000,
-        sweetbox_surcharge INTEGER DEFAULT 20000,
-        CONSTRAINT fk_rooms_venue_id_venues FOREIGN KEY (venue_id) REFERENCES public.venues(id) ON DELETE CASCADE
+        sweetbox_surcharge INTEGER DEFAULT 20000
       );
     `);
     await query(`ALTER TABLE public.rooms ADD COLUMN IF NOT EXISTS floor_number INTEGER DEFAULT 1`);
@@ -303,17 +293,10 @@ export async function initDatabase({ force = false } = {}) {
       );
     `);
 
-    // SEED INITIAL DATA (1 VENUE WORKING SPACE) IF EMPTY
-    const venueCheck = await query("SELECT COUNT(*) FROM public.venues");
-    if (parseInt(venueCheck.rows[0].count, 10) === 0) {
-      const venueRes = await query(
-        `INSERT INTO public.venues (name, city, address, open_hours, facilities)
-         VALUES ($1, 'JAKARTA', 'Jl. Jenderal Sudirman Kav. 52, SCBD, Jakarta Selatan', '08:00 - 24:00 WIB',
-                 'High-Speed Wi-Fi 1 Gbps, Free Coffee & Tea Bar, Smart Locker, Ruang Sholat, Print & Scan Corner')
-         RETURNING id`,
-        [`${BRAND_NAME} Hub SCBD`]
-      );
-      const venueId = venueRes.rows[0].id;
+    // SEED INITIAL ROOMS & DESKS IF EMPTY (Single-Tenant Venue ID = 1)
+    const roomCheck = await query("SELECT COUNT(*) FROM public.rooms");
+    if (parseInt(roomCheck.rows[0].count, 10) === 0) {
+      const venueId = 1;
 
       const r1 = await query(
         `INSERT INTO public.rooms (venue_id, name, room_type, total_capacity, weekday_price, weekend_surcharge, holiday_surcharge, vip_surcharge, sweetbox_surcharge)

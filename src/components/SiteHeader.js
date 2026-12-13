@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
+import { useLiveBrand } from "@/lib/useLiveBrand";
 
 export function SiteHeader({
   selectedCity,
@@ -15,6 +16,7 @@ export function SiteHeader({
 }) {
   const router = useRouter();
   const { lang, setLang, localePath, t } = useLang();
+  const liveBrand = useLiveBrand();
   const [currentUser, setCurrentUser] = useState(null);
   const [cityOpen, setCityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -84,7 +86,7 @@ export function SiteHeader({
         {/* Left: Brand Logo + City Selector Pill */}
         <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-3">
           <Link href={localePath("/")} className="flex items-center" aria-label={`${BRAND.brandName} Beranda`}>
-            <img src="/logo_titikfokus.svg" alt={BRAND.brandName} className="h-8 sm:h-9 w-auto" />
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName} className="h-8 sm:h-9 w-auto" />
           </Link>
 
           <Link
@@ -113,14 +115,6 @@ export function SiteHeader({
               <span>{t.myOrders}</span>
             </Link>
           )}
-
-          <Link
-            href={localePath("/promo")}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-          >
-            <i className="fi fi-rr-badge-percent text-sm text-slate-500 leading-none" aria-hidden="true" />
-            <span>{t.promo}</span>
-          </Link>
 
           {currentUser ? (
             <div ref={profileRef} className="relative pl-2 border-l border-slate-200">

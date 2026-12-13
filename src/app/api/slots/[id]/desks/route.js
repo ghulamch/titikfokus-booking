@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request, context) {
   try {
@@ -32,17 +33,16 @@ export async function GET(request, context) {
          rm.total_capacity,
          COALESCE(rm.vip_surcharge, 15000) AS vip_surcharge,
          COALESCE(rm.sweetbox_surcharge, 20000) AS sweetbox_surcharge,
-         v.id AS venue_id,
-         v.name AS venue_name,
-         v.city AS venue_city,
-         v.address AS venue_address
+         $2::int AS venue_id,
+         $3::text AS venue_name,
+         $4::text AS venue_city,
+         $5::text AS venue_address
        FROM public.time_slots ts
        JOIN public.spaces sp ON ts.space_id = sp.id
        JOIN public.rooms rm ON ts.room_id = rm.id
-       JOIN public.venues v ON rm.venue_id = v.id
        WHERE ts.id = $1
        LIMIT 1`,
-      [slotId]
+      [slotId, VENUE_PROFILE.id, VENUE_PROFILE.name, VENUE_PROFILE.city, VENUE_PROFILE.address]
     );
 
     if (slotRes.rows.length === 0) {

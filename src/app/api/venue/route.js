@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
+import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 export async function GET() {
   try {
@@ -10,8 +11,8 @@ export async function GET() {
       // Ignore if already initialized
     }
 
-    const [venueRes, roomsRes, desksRes] = await Promise.all([
-      query("SELECT id, name, city, address, open_hours, facilities, category_prices FROM public.venues ORDER BY id ASC LIMIT 1"),
+    const [catPrices, roomsRes, desksRes] = await Promise.all([
+      getCategoryPricesMap(query),
       query(
         `SELECT r.id, r.venue_id, r.name, r.room_type, r.total_capacity,
                 r.weekday_price, r.weekend_surcharge, r.holiday_surcharge,
@@ -27,8 +28,7 @@ export async function GET() {
       ),
     ]);
 
-    const venue = venueRes.rows[0] || null;
-    const catPrices = venue?.category_prices && typeof venue.category_prices === "object" ? venue.category_prices : {};
+    const venue = { ...VENUE_PROFILE, category_prices: catPrices };
     const FACILITY_CATS = new Set(["TOILET", "STAIRS", "ELEVATOR", "ENTRANCE", "PANTRY", "MUSHOLLA", "PRINTER"]);
     const floorMinPrice = new Map();
     for (const d of desksRes.rows) {

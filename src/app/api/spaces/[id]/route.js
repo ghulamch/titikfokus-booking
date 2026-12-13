@@ -4,6 +4,7 @@ import { initDatabase } from "@/lib/init-db";
 import { slugifyTitle } from "@/lib/slug";
 import { computeEffectiveTicketPrice, getPricingSettings } from "@/lib/pricing-db";
 import { extractYoutubeId } from "@/lib/youtube";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request, context) {
   try {
@@ -36,8 +37,7 @@ export async function GET(request, context) {
       return NextResponse.json({ success: false, error: "Ruangan atau paket tidak ditemukan." }, { status: 404 });
     }
 
-    const [venueRes, slotsRes, pricingSettings] = await Promise.all([
-      query("SELECT id, name, city, address, open_hours, facilities FROM public.venues ORDER BY id ASC LIMIT 1"),
+    const [slotsRes, pricingSettings] = await Promise.all([
       query(
         `SELECT
            ts.id,
@@ -58,9 +58,9 @@ export async function GET(request, context) {
            COALESCE(rm.holiday_surcharge, 10000) AS holiday_surcharge,
            COALESCE(rm.vip_surcharge, 15000) AS vip_surcharge,
            COALESCE(rm.sweetbox_surcharge, 20000) AS sweetbox_surcharge,
-           v.name AS venue_name,
-           v.city AS venue_city,
-           v.address AS venue_address,
+           $2::text AS venue_name,
+           $3::text AS venue_city,
+           $4::text AS venue_address,
            COALESCE(
              (SELECT COUNT(*)::int FROM public.booking_desks bd
               JOIN public.bookings b ON bd.booking_id = b.id
@@ -69,10 +69,9 @@ export async function GET(request, context) {
            ) AS booked_count
          FROM public.time_slots ts
          JOIN public.rooms rm ON ts.room_id = rm.id
-         JOIN public.venues v ON rm.venue_id = v.id
          WHERE ts.space_id = $1
          ORDER BY ts.slot_date ASC, ts.start_time ASC`,
-        [space.id]
+        [space.id, VENUE_PROFILE.name, VENUE_PROFILE.city, VENUE_PROFILE.address]
       ),
       getPricingSettings(),
     ]);
@@ -118,7 +117,14 @@ export async function GET(request, context) {
           ? new Date(space.available_date).toISOString().split("T")[0]
           : null,
       },
-      venue: venueRes.rows[0] || null,
+      venue: {
+        id: VENUE_PROFILE.id,
+        name: VENUE_PROFILE.name,
+        city: VENUE_PROFILE.city,
+        address: VENUE_PROFILE.address,
+        open_hours: VENUE_PROFILE.open_hours,
+        facilities: VENUE_PROFILE.facilities,
+      },
       timeSlots: enrichedSlots,
     });
   } catch (error) {

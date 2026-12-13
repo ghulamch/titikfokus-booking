@@ -95,6 +95,7 @@ function SearchableDropdown({ label, value, options, onChange, placeholder = "Ca
 export default function ProfileHubPage() {
   const router = useRouter();
   const { lang, t, localePath } = useLang();
+  const liveBrand = useLiveBrand();
   const [viewMode, setViewMode] = useState("hub"); // "hub" | "edit" | "security"
 
   // Security / Change PIN state
@@ -253,7 +254,7 @@ export default function ProfileHubPage() {
       <header className="sticky top-0 z-40 bg-[#FDF8F3] border-b border-stone-200/80">
         <div className="w-full flex items-center justify-between px-4 sm:px-8 lg:px-12 xl:px-16 py-3.5">
           <Link href={localePath("/")} className="flex items-center">
-            <img src="/logo_titikfokus.svg" alt="TitikFokus" className="h-8 sm:h-9 w-auto" />
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName || "TitikFokus"} className="h-8 sm:h-9 w-auto" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">

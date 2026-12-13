@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
 import { computeEffectiveTicketPrice, getPricingSettings } from "@/lib/pricing-db";
 import { requireStaff } from "@/lib/session";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request) {
   try {
@@ -16,7 +17,6 @@ export async function GET(request) {
     }
 
     const [
-      venueCountRes,
       roomCountRes,
       deskCountRes,
       spaceCountRes,
@@ -28,7 +28,6 @@ export async function GET(request) {
       deskStatsRes,
       stockStatsRes,
     ] = await Promise.all([
-      query("SELECT COUNT(*) FROM public.venues"),
       query("SELECT COUNT(*) FROM public.rooms"),
       query("SELECT COUNT(*) FROM public.desks"),
       query("SELECT COUNT(*) FROM public.spaces"),
@@ -85,7 +84,6 @@ export async function GET(request) {
 
     const [
       spacesRes,
-      venuesRes,
       roomsRes,
       slotsRes,
       bookingsRes,
@@ -119,24 +117,17 @@ export async function GET(request) {
         ORDER BY sp.id ASC
       `),
       query(`
-        SELECT id, name, city, address, open_hours, facilities
-        FROM public.venues
-        ORDER BY id ASC
-        LIMIT 1
-      `),
-      query(`
         SELECT
           rm.id,
           rm.venue_id,
           rm.name,
           rm.room_type,
           rm.total_capacity,
-          v.name AS venue_name,
-          v.city AS venue_city
+          $1::text AS venue_name,
+          $2::text AS venue_city
         FROM public.rooms rm
-        JOIN public.venues v ON rm.venue_id = v.id
         ORDER BY rm.id ASC
-      `),
+      `, [VENUE_PROFILE.name, VENUE_PROFILE.city]),
       query(`
         SELECT
           ts.id,
@@ -159,13 +150,12 @@ export async function GET(request) {
           COALESCE(rm.weekday_surcharge, 0) AS weekday_surcharge,
           COALESCE(rm.weekend_surcharge, 10000) AS weekend_surcharge,
           COALESCE(rm.holiday_surcharge, 10000) AS holiday_surcharge,
-          v.name AS venue_name
+          $1::text AS venue_name
         FROM public.time_slots ts
         JOIN public.spaces sp ON ts.space_id = sp.id
         JOIN public.rooms rm ON ts.room_id = rm.id
-        JOIN public.venues v ON rm.venue_id = v.id
         ORDER BY ts.slot_date ASC, ts.start_time ASC
-      `),
+      `, [VENUE_PROFILE.name]),
       query(`
         SELECT
           b.id,
@@ -314,7 +304,7 @@ export async function GET(request) {
       success: true,
       data: {
         metrics: {
-          totalVenues: parseInt(venueCountRes.rows[0].count, 10),
+          totalVenues: 1,
           totalRooms: parseInt(roomCountRes.rows[0].count, 10),
           totalDesks: parseInt(deskCountRes.rows[0].count, 10),
           totalSpaces: parseInt(spaceCountRes.rows[0].count, 10),
@@ -345,7 +335,14 @@ export async function GET(request) {
         },
         topProducts: topProductsRes.rows,
         topBuyers: topBuyersRes.rows,
-        venue: venuesRes.rows[0] || null,
+        venue: {
+          id: VENUE_PROFILE.id,
+          name: VENUE_PROFILE.name,
+          city: VENUE_PROFILE.city,
+          address: VENUE_PROFILE.address,
+          open_hours: VENUE_PROFILE.open_hours,
+          facilities: VENUE_PROFILE.facilities,
+        },
         spaces: spacesRes.rows,
         rooms: roomsRes.rows,
         slots: enrichedSlots,

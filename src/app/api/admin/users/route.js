@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { hashSecret } from "@/lib/password";
 import { requireStaff } from "@/lib/session";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request) {
   try {
@@ -42,10 +43,8 @@ export async function GET(request) {
 
     const [usersRes, totalFilteredRes, roleCountsRes] = await Promise.all([
       query(
-        `SELECT u.id, u.name, u.email, u.phone_number, u.role, u.venue_id,
-                v.name AS venue_name, u.created_at
+        `SELECT u.id, u.name, u.email, u.phone_number, u.role, u.venue_id, u.created_at
          FROM public.users u
-         LEFT JOIN public.venues v ON u.venue_id = v.id
          ${whereClause}
          ORDER BY u.id ASC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
@@ -68,7 +67,10 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      users: usersRes.rows,
+      users: usersRes.rows.map((u) => ({
+        ...u,
+        venue_name: VENUE_PROFILE.name,
+      })),
       roleCounts: {
         ALL: Number(rc.all_count || 0),
         ADMIN: Number(rc.admin_count || 0),
@@ -124,8 +126,7 @@ export async function POST(request) {
       );
     }
 
-    const mainVenueRes = await query("SELECT id FROM public.venues ORDER BY id ASC LIMIT 1");
-    const mainVenueId = mainVenueRes.rows[0]?.id || 1;
+    const mainVenueId = VENUE_PROFILE.id;
 
     let finalRole = role;
     let finalVenueId = mainVenueId;
@@ -236,8 +237,7 @@ export async function PUT(request) {
     const isCreatorAdmin = sessionUser.role === "ADMIN";
     const isCreatorOfficer = sessionUser.role === "OFFICER";
     const operatorName = sessionUser.name || "Admin";
-    const mainVenueRes = await query("SELECT id FROM public.venues ORDER BY id ASC LIMIT 1");
-    const mainVenueId = mainVenueRes.rows[0]?.id || 1;
+    const mainVenueId = VENUE_PROFILE.id;
 
     let finalRole = target.role;
     let finalVenueId = target.venue_id;

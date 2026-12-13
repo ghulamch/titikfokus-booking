@@ -6,6 +6,7 @@ export function AdminBrandTab({ showToast }) {
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   useEffect(() => {
     fetch("/api/admin/brand")
@@ -40,6 +41,33 @@ export function AdminBrandTab({ showToast }) {
       showToast?.("error", "Error", "Terjadi kesalahan jaringan.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleLogoUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/brand/logo", { method: "POST", body: fd });
+      const data = await res.json();
+      if (data.success && data.logoUrl) {
+        const nextBrand = data.brand || { ...form, logoUrl: data.logoUrl };
+        setForm(nextBrand);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("cinepolos_brand_updated", { detail: nextBrand }));
+        }
+        showToast?.("success", "Logo Diperbarui", "Logo baru berhasil diunggah dan langsung diterapkan di seluruh halaman.");
+      } else {
+        showToast?.("error", "Gagal Unggah", data.error || "Gagal mengunggah logo.");
+      }
+    } catch {
+      showToast?.("error", "Error", "Terjadi kesalahan jaringan saat mengunggah logo.");
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = "";
     }
   }
 
@@ -88,24 +116,59 @@ export function AdminBrandTab({ showToast }) {
         </button>
       </div>
 
-      {/* Live Logo Preview */}
-      <div className="rounded-2xl bg-white border border-zinc-200 p-5 flex items-center justify-between">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
-            Preview Logo
-          </span>
-          <span className="text-2xl font-bold tracking-tight">
-            <span style={{ color: form.primaryTeal }}>{form.brandPrefix}</span>
-            <span style={{ color: form.accentColor }}>{form.brandAccent}</span>
-          </span>
+      {/* Live Logo Preview & Upload */}
+      <div className="rounded-2xl bg-white border border-zinc-200 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="rounded-xl border border-zinc-200 bg-[#FDF8F3] px-4 py-3 flex items-center justify-center min-w-[130px]">
+              <img
+                src={form.logoUrl || "/logo_titikfokus.svg"}
+                alt={form.brandName || "Logo Brand"}
+                className="h-9 w-auto max-w-[180px] object-contain"
+              />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                Preview Logo
+              </span>
+              <span className="text-2xl font-bold tracking-tight">
+                <span style={{ color: form.primaryTeal }}>{form.brandPrefix}</span>
+                <span style={{ color: form.accentColor }}>{form.brandAccent}</span>
+              </span>
+              <p className="text-[11px] text-zinc-500 mt-0.5 truncate max-w-xs">
+                {form.logoUrl || "/logo_titikfokus.svg"}
+              </p>
+            </div>
+          </div>
+          <div className="text-left sm:text-right text-xs text-zinc-500 space-y-1">
+            <p className="font-semibold text-zinc-800">{form.taglineId}</p>
+            <p>{form.footerTaglineId}</p>
+            <p className="text-[11px] text-zinc-400">
+              {form.footerHotlineLabel || `Halo ${form.brandName}`}: {form.footerHotline || "1500-FOKUS"} •{" "}
+              {form.footerEmail || "cs@titikfokus.id"} • {form.footerCopyright || `© 2026 ${form.brandName}`}
+            </p>
+          </div>
         </div>
-        <div className="text-right text-xs text-zinc-500 space-y-1">
-          <p className="font-semibold text-zinc-800">{form.taglineId}</p>
-          <p>{form.footerTaglineId}</p>
-          <p className="text-[11px] text-zinc-400">
-            {form.footerHotlineLabel || `Halo ${form.brandName}`}: {form.footerHotline || "1500-MORA"} •{" "}
-            {form.footerEmail || "cs@cinemora.id"} • {form.footerCopyright || `© 2026 ${form.brandName}`}
-          </p>
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-100">
+          <label className="cursor-pointer rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-50 transition">
+            {uploadingLogo ? "Mengunggah Logo..." : "Upload Logo (PNG / JPG / WebP / SVG)"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={handleLogoUpload}
+              disabled={uploadingLogo}
+              className="hidden"
+            />
+          </label>
+          {form.logoUrl && form.logoUrl !== "/logo_titikfokus.svg" && (
+            <button
+              type="button"
+              onClick={() => setForm((prev) => ({ ...prev, logoUrl: "/logo_titikfokus.svg" }))}
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+            >
+              Reset Default
+            </button>
+          )}
         </div>
       </div>
 

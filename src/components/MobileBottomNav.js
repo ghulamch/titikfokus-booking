@@ -31,7 +31,7 @@ export function MobileBottomNav({ active = "home" }) {
       aria-label="Navigasi Mobile"
       className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
     >
-      <div className="grid grid-cols-4 items-center text-[10px] font-semibold">
+      <div className="grid grid-cols-3 items-center text-[10px] font-semibold">
         <button
           type="button"
           onClick={() => router.push(localePath("/"))}
@@ -50,15 +50,6 @@ export function MobileBottomNav({ active = "home" }) {
         >
           <i className="fi fi-rr-receipt text-lg leading-none" aria-hidden="true" />
           <span>{t.myOrders}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => router.push(localePath("/promo"))}
-          className={itemClass("promo")}
-        >
-          <i className="fi fi-rr-badge-percent text-lg leading-none" aria-hidden="true" />
-          <span>{t.promo}</span>
         </button>
 
         <button

@@ -8,7 +8,6 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { AMBIENT_BG } from "@/lib/brand";
 import { useLang } from "@/lib/i18n";
-import { computePromoDiscount, isPromoExpired } from "@/lib/promo-utils";
 import { extractYoutubeId } from "@/lib/youtube";
 import { sanitizeSynopsisHtml } from "@/lib/sanitize-html";
 
@@ -83,8 +82,6 @@ function SpaceDetailContent() {
   const [lockExpiresAt, setLockExpiresAt] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const [promos, setPromos] = useState([]);
-  const [selectedPromoId, setSelectedPromoId] = useState("");
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedPmId, setSelectedPmId] = useState(null);
 
@@ -126,17 +123,15 @@ function SpaceDetailContent() {
 
     Promise.all([
       fetch(`/api/spaces/${encodeURIComponent(String(spaceIdParam || ""))}`, { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/promos", { cache: "no-store" }).then((r) => r.json()),
       fetch("/api/payment-methods", { cache: "no-store" }).then((r) => r.json()),
     ])
-      .then(([spaceRes, promoRes, pmRes]) => {
+      .then(([spaceRes, pmRes]) => {
         if (spaceRes.success) {
           setSpace(spaceRes.space || null);
           setVenue(spaceRes.venue || null);
           setTimeSlots(spaceRes.timeSlots || []);
           setServiceFeePerBooking(Number(spaceRes.serviceFeePerTicket ?? 4000));
         }
-        if (promoRes.success) setPromos(promoRes.promos || []);
         if (pmRes.success) {
           const activePms = (pmRes.methods || []).filter((m) => m.is_active !== false);
           setPaymentMethods(activePms);
@@ -354,48 +349,25 @@ function SpaceDetailContent() {
     [paymentMethods, selectedPmId]
   );
 
-  const selectedPromo = useMemo(
-    () => promos.find((p) => String(p.id) === String(selectedPromoId)) || null,
-    [promos, selectedPromoId]
-  );
-
   const pricingSummary = useMemo(() => {
-    if (!activeSlot) return { subtotal: 0, serviceFee: 0, promoDiscount: 0, channelFee: 0, total: 0 };
+    if (!activeSlot) return { subtotal: 0, serviceFee: 0, channelFee: 0, total: 0 };
 
     let subtotal = 0;
-    let unitPrices = [];
     if (bookingScope === "WHOLE_ROOM") {
       subtotal =
         Number(space?.whole_room_price || 0) > 0
           ? Number(space.whole_room_price)
           : desks.reduce((s, d) => s + Number(d.effective_price || activeSlot.price || 0), 0);
-      unitPrices = [subtotal];
     } else {
-      unitPrices = selectedDesksList.map((d) => Number(d.effective_price || activeSlot.price || 0));
-      subtotal = unitPrices.reduce((s, p) => s + p, 0);
+      subtotal = selectedDesksList.reduce((s, d) => s + Number(d.effective_price || activeSlot.price || 0), 0);
     }
 
     const serviceFee = (bookingScope === "WHOLE_ROOM" ? 1 : selectedDesksList.length) * serviceFeePerBooking;
     const channelFee = Math.max(0, Number(selectedPm?.fee || 0));
 
-    let promoDiscount = 0;
-    if (selectedPromo && !isPromoExpired(selectedPromo.valid_until)) {
-      const meetsCount =
-        (bookingScope === "WHOLE_ROOM" ? Math.max(1, desks.length) : selectedDesksList.length) >=
-        Number(selectedPromo.min_tickets || 0);
-      const meetsSpend = subtotal >= Number(selectedPromo.min_spend || 0);
-      if (meetsCount && meetsSpend) {
-        promoDiscount = computePromoDiscount({
-          promo: selectedPromo,
-          ticketSubtotal: subtotal,
-          seatUnitPrices: unitPrices,
-        });
-      }
-    }
-
-    const total = Math.max(0, subtotal - promoDiscount + serviceFee + channelFee);
-    return { subtotal, serviceFee, promoDiscount, channelFee, total };
-  }, [activeSlot, bookingScope, space, desks, selectedDesksList, serviceFeePerBooking, selectedPm, selectedPromo]);
+    const total = Math.max(0, subtotal + serviceFee + channelFee);
+    return { subtotal, serviceFee, channelFee, total };
+  }, [activeSlot, bookingScope, space, desks, selectedDesksList, serviceFeePerBooking, selectedPm]);
 
   const handleConfirmBooking = async () => {
     if (!activeSlot || !space) return;
@@ -415,7 +387,6 @@ function SpaceDetailContent() {
           paymentMethodId: selectedPm?.id || null,
           paymentMethodCode: selectedPm?.code || "QRIS",
           paymentMethod: selectedPm?.name || "QRIS",
-          promoId: selectedPromo?.id || null,
         }),
       });
       const data = await res.json();
@@ -905,12 +876,6 @@ function SpaceDetailContent() {
                       <span className="text-slate-500">Biaya Layanan</span>
                       <span className="font-semibold">{formatRupiah(pricingSummary.serviceFee)}</span>
                     </div>
-                    {pricingSummary.promoDiscount > 0 && (
-                      <div className="flex justify-between text-emerald-700 font-bold">
-                        <span>Diskon Promo</span>
-                        <span>-{formatRupiah(pricingSummary.promoDiscount)}</span>
-                      </div>
-                    )}
                     {pricingSummary.channelFee > 0 && (
                       <div className="flex justify-between">
                         <span className="text-slate-500">Biaya Channel</span>
@@ -922,24 +887,6 @@ function SpaceDetailContent() {
                       <span>{formatRupiah(pricingSummary.total)}</span>
                     </div>
                   </div>
-
-                  {promos.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-700">Pilih Promo (Opsional)</label>
-                      <select
-                        value={selectedPromoId}
-                        onChange={(e) => setSelectedPromoId(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                      >
-                        <option value="">Tanpa Promo</option>
-                        {promos.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title} ({p.discount_label || "Diskon"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
 
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-700">Metode Pembayaran</label>

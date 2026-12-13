@@ -314,7 +314,7 @@ export default function CoworkingLandingPage() {
             href={localePath("/")}
             className="flex items-center shrink-0 focus-visible:outline-2 focus-visible:outline-[#D94E32] rounded-md"
           >
-            <img src="/logo_titikfokus.svg" alt={brandDisplay} className="h-5 sm:h-9 w-auto" />
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-5 sm:h-9 w-auto" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-stone-600">

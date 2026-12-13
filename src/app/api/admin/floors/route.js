@@ -3,6 +3,7 @@ import { getPool, query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
 import { requireStaff } from "@/lib/session";
 import { recordAuditLog } from "@/lib/audit";
+import { VENUE_PROFILE, DEFAULT_CATEGORY_PRICES, getCategoryPricesMap } from "@/config/venue";
 
 const VALID_CATEGORIES = new Set([
   "INDIVIDUAL_DESK",
@@ -16,11 +17,6 @@ const VALID_CATEGORIES = new Set([
   "PRINTER",
 ]);
 
-const DEFAULT_CATEGORY_PRICES = {
-  INDIVIDUAL_DESK: 5000,
-  GROUP_DESK: 5000,
-};
-
 function normalizeCategory(cat) {
   const upper = String(cat || "INDIVIDUAL_DESK").trim().toUpperCase();
   return VALID_CATEGORIES.has(upper) ? upper : "INDIVIDUAL_DESK";
@@ -33,17 +29,8 @@ export async function GET(request) {
 
     await initDatabase();
 
-    let venueRes = await query("SELECT id, name, category_prices FROM public.venues ORDER BY id ASC LIMIT 1");
-    if (venueRes.rows.length === 0) {
-      venueRes = await query(
-        `INSERT INTO public.venues (name, city, address) VALUES ('TitikFokus Hub SCBD', 'JAKARTA', 'Jl. Sudirman No. 1') RETURNING id, name, category_prices`
-      );
-    }
-    const venue = venueRes.rows[0];
-    const categoryPrices = {
-      ...DEFAULT_CATEGORY_PRICES,
-      ...(venue?.category_prices && typeof venue.category_prices === "object" ? venue.category_prices : {}),
-    };
+    const categoryPrices = await getCategoryPricesMap(query);
+    const venue = { ...VENUE_PROFILE, category_prices: categoryPrices };
 
     let floorsRes = await query(
       `SELECT id, venue_id, name, floor_number, COALESCE(grid_cols, 10)::int AS grid_cols, COALESCE(grid_rows, 8)::int AS grid_rows, total_capacity
@@ -115,13 +102,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Nama lantai wajib diisi." }, { status: 400 });
     }
 
-    let venueRes = await query("SELECT id FROM public.venues ORDER BY id ASC LIMIT 1");
-    if (venueRes.rows.length === 0) {
-      venueRes = await query(
-        `INSERT INTO public.venues (name, city, address) VALUES ('TitikFokus Hub', 'JAKARTA', 'Jl. Sudirman No. 1') RETURNING id`
-      );
-    }
-    const venueId = venueRes.rows[0].id;
+    const venueId = VENUE_PROFILE.id;
 
     const cols = Math.max(4, Math.min(20, Number(gridCols) || 10));
     const rows = Math.max(4, Math.min(16, Number(gridRows) || 8));
@@ -167,27 +148,12 @@ export async function PUT(request) {
 
     await client.query("BEGIN");
 
-    let resolvedPrices = { ...DEFAULT_CATEGORY_PRICES };
-    const vRes = await client.query(`SELECT id, category_prices FROM public.venues ORDER BY id ASC LIMIT 1`);
-    if (vRes.rows.length > 0) {
-      resolvedPrices = {
-        ...resolvedPrices,
-        ...(vRes.rows[0].category_prices && typeof vRes.rows[0].category_prices === "object"
-          ? vRes.rows[0].category_prices
-          : {}),
-      };
-    }
+    let resolvedPrices = await getCategoryPricesMap((text, params) => client.query(text, params));
     if (categoryPrices && typeof categoryPrices === "object") {
       for (const k of Object.keys(DEFAULT_CATEGORY_PRICES)) {
         if (categoryPrices[k] !== undefined) {
           resolvedPrices[k] = Math.max(0, Number(categoryPrices[k]) || 0);
         }
-      }
-      if (vRes.rows.length > 0) {
-        await client.query(`UPDATE public.venues SET category_prices = $1::jsonb WHERE id = $2`, [
-          JSON.stringify(resolvedPrices),
-          vRes.rows[0].id,
-        ]);
       }
       // Sync universal category prices across normalized desk_categories and all active desks
       for (const [catKey, catPrice] of Object.entries(resolvedPrices)) {

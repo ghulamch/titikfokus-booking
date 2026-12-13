@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { requireStaff } from "@/lib/session";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request) {
   try {
@@ -59,11 +60,7 @@ export async function POST(request) {
       );
     }
 
-    const venueRes = await query("SELECT id FROM public.venues ORDER BY id ASC LIMIT 1");
-    if (venueRes.rows.length === 0) {
-      return NextResponse.json({ success: false, error: "Lokasi utama belum tersedia." }, { status: 404 });
-    }
-    const targetVenueId = venueRes.rows[0].id;
+    const targetVenueId = VENUE_PROFILE.id;
 
     const rows = Math.max(1, Math.min(12, Number(rowsCount) || 4));
     const cols = Math.max(1, Math.min(16, Number(colsCount) || 6));

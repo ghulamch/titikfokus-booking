@@ -65,7 +65,7 @@ export async function POST(request) {
         [validStatus, booking.booking_id]
       );
       await settleBookingPoints(booking.booking_id);
-      sendBookingInvoiceEmail(booking.booking_code).catch(() => {});
+      await sendBookingInvoiceEmail(booking.booking_code);
     } else {
       await query(`UPDATE payments SET payment_status = $1 WHERE booking_id = $2`, [validStatus, booking.booking_id]);
     }

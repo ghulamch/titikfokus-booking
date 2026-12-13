@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { ensurePricingSchema, getPricingSettings } from "@/lib/pricing-db";
 import { requireStaff } from "@/lib/session";
 import { recordAuditLog } from "@/lib/audit";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request) {
   try {
@@ -12,15 +13,15 @@ export async function GET(request) {
     await ensurePricingSchema();
     const settings = await getPricingSettings();
     const roomsRes = await query(
-      `SELECT rm.id, rm.name, rm.room_type, rm.venue_id, v.name AS venue_name, v.city,
+      `SELECT rm.id, rm.name, rm.room_type, rm.venue_id, $1::text AS venue_name, $2::text AS city,
               COALESCE(rm.weekday_surcharge, 0) AS weekday_surcharge,
               COALESCE(rm.weekend_surcharge, 10000) AS weekend_surcharge,
               COALESCE(rm.holiday_surcharge, 10000) AS holiday_surcharge,
               COALESCE(rm.vip_surcharge, 15000) AS vip_surcharge,
               COALESCE(rm.sweetbox_surcharge, 20000) AS sweetbox_surcharge
        FROM public.rooms rm
-       LEFT JOIN public.venues v ON rm.venue_id = v.id
-       ORDER BY rm.id ASC`
+       ORDER BY rm.id ASC`,
+      [VENUE_PROFILE.name, VENUE_PROFILE.city]
     );
 
     return NextResponse.json({

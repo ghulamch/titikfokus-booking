@@ -52,7 +52,7 @@ export async function GET(request, context) {
               [nextStatus, booking.id]
             );
             await settleBookingPoints(booking.id);
-            sendBookingInvoiceEmail(booking.booking_code).catch(() => {});
+            await sendBookingInvoiceEmail(booking.booking_code);
           } else {
             await query(`UPDATE payments SET payment_status = $1 WHERE booking_id = $2`, [nextStatus, booking.id]);
           }
@@ -121,7 +121,7 @@ export async function POST(request, context) {
         [validStatus, booking.id]
       );
       await settleBookingPoints(booking.id);
-      sendBookingInvoiceEmail(booking.booking_code).catch(() => {});
+      await sendBookingInvoiceEmail(booking.booking_code);
     } else {
       await query(`UPDATE payments SET payment_status = $1 WHERE booking_id = $2`, [validStatus, booking.id]);
     }

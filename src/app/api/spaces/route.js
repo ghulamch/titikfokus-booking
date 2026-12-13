@@ -5,6 +5,7 @@ import { slugifyTitle } from "@/lib/slug";
 import { computeEffectiveTicketPrice, getPricingSettings } from "@/lib/pricing-db";
 import { extractYoutubeId } from "@/lib/youtube";
 import { BRAND } from "@/lib/brand";
+import { VENUE_PROFILE } from "@/config/venue";
 
 function parseAmenities(raw) {
   if (Array.isArray(raw)) return raw;
@@ -76,11 +77,6 @@ export async function GET(request) {
           )
         : { rows: [] };
 
-    const venueRes =
-      section === "upcoming"
-        ? { rows: [] }
-        : await query("SELECT id, name, city, address, open_hours, facilities FROM public.venues ORDER BY id ASC LIMIT 1");
-
     const pricingSettings = await getPricingSettings();
     const slotsBySpace = {};
     for (const st of slotsRes.rows) {
@@ -151,7 +147,17 @@ export async function GET(request) {
       data: {
         availableSpaces,
         comingSoonSpaces,
-        venue: venueRes.rows[0] || null,
+        venue:
+          section === "upcoming"
+            ? null
+            : {
+                id: VENUE_PROFILE.id,
+                name: VENUE_PROFILE.name,
+                city: VENUE_PROFILE.city,
+                address: VENUE_PROFILE.address,
+                open_hours: VENUE_PROFILE.open_hours,
+                facilities: VENUE_PROFILE.facilities,
+              },
       },
     });
   } catch (error) {

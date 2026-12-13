@@ -7,7 +7,6 @@ import {
   computeDeskTierPrice,
   getPricingSettings,
 } from "@/lib/pricing-db";
-import { computePromoDiscount, isPromoExpired } from "@/lib/promo-utils";
 import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 import {
   createPaybridgeTransaction,
@@ -18,6 +17,7 @@ import { BRAND } from "@/lib/brand";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { ensurePointsSchema, calculatePointsEarned } from "@/lib/points";
 import { recordAuditLog } from "@/lib/audit";
+import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 const MAX_DESKS_PER_BOOKING = 8;
 
@@ -48,8 +48,8 @@ export async function GET(request) {
            sp.booking_mode,
            COALESCE(NULLIF(STRING_AGG(DISTINCT dr.name, ', '), ''), rm.name, fl.name, 'Lantai 1') AS room_name,
            COALESCE(NULLIF(STRING_AGG(DISTINCT dr.name, ', '), ''), rm.name, fl.name, 'Lantai 1') AS studio_name,
-           COALESCE(v.name, fv.name, 'TitikFokus Hub') AS venue_name,
-           COALESCE(v.name, fv.name, 'TitikFokus Hub') AS cinema_name,
+           $2::text AS venue_name,
+           $2::text AS cinema_name,
            COALESCE(TO_CHAR(b.start_time, 'HH24:MI'), TO_CHAR(ts.start_time, 'HH24:MI')) AS show_time,
            COALESCE(TO_CHAR(b.end_time, 'HH24:MI'), TO_CHAR(ts.end_time, 'HH24:MI')) AS end_time,
            COALESCE(TO_CHAR(b.booking_date, 'YYYY-MM-DD'), TO_CHAR(ts.slot_date, 'YYYY-MM-DD')) AS show_date,
@@ -104,18 +104,16 @@ export async function GET(request) {
          LEFT JOIN public.time_slots ts ON b.slot_id = ts.id
          LEFT JOIN public.spaces sp ON ts.space_id = sp.id
          LEFT JOIN public.rooms rm ON ts.room_id = rm.id
-         LEFT JOIN public.venues v ON rm.venue_id = v.id
          LEFT JOIN public.rooms fl ON b.floor_id = fl.id
-         LEFT JOIN public.venues fv ON fl.venue_id = fv.id
          LEFT JOIN public.payments p ON p.booking_id = b.id
          LEFT JOIN public.booking_desks bd ON bd.booking_id = b.id
          LEFT JOIN public.desks dk ON bd.desk_id = dk.id
          LEFT JOIN public.rooms dr ON dk.room_id = dr.id
          WHERE b.user_id = $1
-         GROUP BY b.id, sp.title, sp.image_src, sp.base_price, sp.booking_mode, rm.name, fl.name, v.name, fv.name, ts.start_time, ts.end_time, ts.slot_date, ts.base_price, rm.weekday_price, rm.weekday_surcharge, rm.weekend_surcharge, rm.holiday_surcharge, p.payment_method, p.payment_status, p.gateway_reference, p.merchant_order_id, p.payment_type, p.va_number, p.bank_code, p.checkout_url, p.qr_string, p.qr_code_url, p.qr_data_uri, p.expired_at, p.channel_fee
+         GROUP BY b.id, sp.title, sp.image_src, sp.base_price, sp.booking_mode, rm.name, fl.name, ts.start_time, ts.end_time, ts.slot_date, ts.base_price, rm.weekday_price, rm.weekday_surcharge, rm.weekend_surcharge, rm.holiday_surcharge, p.payment_method, p.payment_status, p.gateway_reference, p.merchant_order_id, p.payment_type, p.va_number, p.bank_code, p.checkout_url, p.qr_string, p.qr_code_url, p.qr_data_uri, p.expired_at, p.channel_fee
          ORDER BY b.created_at DESC
          LIMIT 50`,
-        [auth.user.id],
+        [auth.user.id, VENUE_PROFILE.name],
       ),
       getPricingSettings(),
     ]);
@@ -370,14 +368,7 @@ export async function POST(request) {
         }
       }
 
-      const venuePriceRes = await client.query(
-        `SELECT category_prices FROM public.venues ORDER BY id ASC LIMIT 1`,
-      );
-      const masterCatPrices =
-        venuePriceRes.rows[0]?.category_prices &&
-        typeof venuePriceRes.rows[0].category_prices === "object"
-          ? venuePriceRes.rows[0].category_prices
-          : {};
+      const masterCatPrices = await getCategoryPricesMap((text, params) => client.query(text, params));
 
       const deskItems = desksRes.rows.map((d) => {
         const cat = String(d.space_category || "INDIVIDUAL_DESK").toUpperCase();
@@ -583,7 +574,7 @@ export async function POST(request) {
       });
 
       if (initialBookingStatus === "PAID") {
-        sendBookingInvoiceEmail(randomCode).catch(() => {});
+        await sendBookingInvoiceEmail(randomCode);
       }
 
       return NextResponse.json({
@@ -628,8 +619,6 @@ export async function POST(request) {
       paymentMethod,
       paymentMethodId,
       paymentMethodCode,
-      promoId,
-      promoTitle,
     } = body;
 
     const effectiveTitle = spaceTitle || movieTitle;
@@ -996,79 +985,12 @@ export async function POST(request) {
       }
     }
 
-    // Validate promo if provided
-    let promoDiscount = 0;
-    const cleanPromoId = Number(promoId);
-    const hasPromoId = Number.isInteger(cleanPromoId) && cleanPromoId > 0;
-    const cleanPromoTitle = promoTitle ? String(promoTitle).trim() : "";
-
-    if (hasPromoId || cleanPromoTitle) {
-      const promoRes = hasPromoId
-        ? await client.query(
-            `SELECT title, discount_label, discount_type, discount_value, min_tickets, min_spend, valid_until,
-                    target_space_id, target_space_ids, target_payment_methods
-             FROM public.promos
-             WHERE id = $1 AND is_active = true
-             LIMIT 1`,
-            [cleanPromoId],
-          )
-        : await client.query(
-            `SELECT title, discount_label, discount_type, discount_value, min_tickets, min_spend, valid_until,
-                    target_space_id, target_space_ids, target_payment_methods
-             FROM public.promos
-             WHERE LOWER(TRIM(title)) = LOWER($1) AND is_active = true
-             LIMIT 1`,
-            [cleanPromoTitle],
-          );
-      if (promoRes.rows.length > 0) {
-        const promo = promoRes.rows[0];
-        const notExpired = !isPromoExpired(promo.valid_until);
-        const meetsTickets =
-          deskPrices.length >= Number(promo.min_tickets || 0);
-        const meetsSpend = ticketSubtotal >= Number(promo.min_spend || 0);
-
-        let targetSpaces = [];
-        try {
-          targetSpaces = JSON.parse(promo.target_space_ids || "[]")
-            .map(Number)
-            .filter(Boolean);
-        } catch {
-          targetSpaces = [];
-        }
-        if (promo.target_space_id)
-          targetSpaces.push(Number(promo.target_space_id));
-        const spaceMatch =
-          targetSpaces.length === 0 ||
-          targetSpaces.includes(Number(slot.space_id));
-
-        let targetPms = [];
-        try {
-          targetPms = JSON.parse(promo.target_payment_methods || "[]").map(
-            (x) => String(x).toLowerCase(),
-          );
-        } catch {
-          targetPms = [];
-        }
-        const pmMatch =
-          targetPms.length === 0 ||
-          targetPms.includes(verifiedPaymentMethod.toLowerCase());
-
-        if (notExpired && meetsTickets && meetsSpend && spaceMatch && pmMatch) {
-          promoDiscount = computePromoDiscount({
-            promo,
-            ticketSubtotal,
-            seatUnitPrices: deskPrices.map((d) => d.finalPrice),
-          });
-        }
-      }
-    }
-
     const serviceFeeTotal =
       (isWholeRoom ? 1 : deskPrices.length) *
       (Number(pricingSettings.serviceFeePerTicket) || 0);
     const serverTotalAmount = Math.max(
       0,
-      ticketSubtotal - promoDiscount + serviceFeeTotal + channelFee,
+      ticketSubtotal + serviceFeeTotal + channelFee,
     );
 
     // 5. Generate cryptographically random booking code & optionally initiate PayBridge transaction
@@ -1215,7 +1137,7 @@ export async function POST(request) {
     await client.query("COMMIT");
 
     if (initialBookingStatus === "PAID") {
-      sendBookingInvoiceEmail(randomCode).catch(() => {});
+      await sendBookingInvoiceEmail(randomCode);
     }
 
     return NextResponse.json({

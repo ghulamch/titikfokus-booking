@@ -41,7 +41,7 @@ export function EditorialHeader({ activeNav = "" }) {
     <header className="sticky top-0 z-40 bg-[#FDF8F3] border-b border-stone-200/80">
       <div className="w-full flex items-center justify-between gap-2 px-3 sm:px-8 lg:px-12 xl:px-16 py-3 sm:py-3.5">
         <Link href="/" className="flex items-center shrink-0 rounded-md">
-          <img src="/logo_titikfokus.svg" alt={brandDisplay} className="h-6 sm:h-9 w-auto" />
+          <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-6 sm:h-9 w-auto" />
         </Link>
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">

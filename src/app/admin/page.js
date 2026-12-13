@@ -14,7 +14,6 @@ import {
   exportAuditLogsToExcel,
 } from "@/lib/excel-export";
 import { CinemaSeatVisual } from "@/components/CinemaSeat";
-import { AdminPromosTab } from "@/components/AdminPromosTab";
 import { AdminPaymentsTab } from "@/components/AdminPaymentsTab";
 import { AdminBrandTab } from "@/components/AdminBrandTab";
 import AdminPosTab from "@/components/AdminPosTab";
@@ -26,6 +25,7 @@ import AdminFloorLayoutTab from "@/components/AdminFloorLayoutTab";
 import AdminMonitoringTab from "@/components/AdminMonitoringTab";
 import PaginationBar from "@/components/PaginationBar";
 import { BRAND, BRAND_SLUG, BRAND_CSS_VARS } from "@/lib/brand";
+import { useLiveBrand } from "@/lib/useLiveBrand";
 
 const BRAND_EXPORT_NAME = BRAND_SLUG.charAt(0).toUpperCase() + BRAND_SLUG.slice(1);
 
@@ -376,6 +376,7 @@ const EMPTY_DASHBOARD_DATA = {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const liveBrand = useLiveBrand();
   const [currentUser, setCurrentUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
 
@@ -2706,7 +2707,7 @@ export default function AdminDashboardPage() {
             {/* Header: TitikFokus Logo */}
             <div className="flex items-center justify-between pb-3.5 border-b border-stone-200/80">
               <Link href="/" className="inline-flex flex-col gap-1 group">
-                <img src="/logo_titikfokus.svg" alt="TitikFokus" className="h-7 w-auto" />
+                <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName || "TitikFokus"} className="h-7 w-auto" />
                 <span className="text-[10px] tabular-nums tracking-[0.14em] uppercase text-[#D94E32] font-bold block">
                   {isAdmin ? "Admin Panel" : isCinemaOfficer ? "Operasional Hub" : "Kasir Resepsionis"}
                 </span>
@@ -5805,9 +5806,6 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             )}
-
-            {/* TAB: PROMO */}
-            {activeTab === "promos" && <AdminPromosTab showToast={showToast} movies={dashboardData?.movies || []} />}
 
             {quickScheduleMovie && (
               <QuickScheduleModal

@@ -14,5 +14,6 @@
   "footerEmail": "cs@titikfokus.id",
   "footerCopyright": "© 2026 TitikFokus",
   "accentColor": "#B87355",
-  "primaryTeal": "#0B1F44"
+  "primaryTeal": "#0B1F44",
+  "logoUrl": "/logo_titikfokus.svg"
 }

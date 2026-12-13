@@ -22,6 +22,7 @@ const ALLOWED_KEYS = [
   "footerCopyright",
   "accentColor",
   "primaryTeal",
+  "logoUrl",
 ];
 
 export async function GET(request) {

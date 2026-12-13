@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { requireStaff } from "@/lib/session";
+import { VENUE_PROFILE } from "@/config/venue";
 
 export async function GET(request) {
   try {
@@ -83,9 +84,7 @@ export async function GET(request) {
         COALESCE(rm.id, fl.id) AS room_id,
         COALESCE(bd_info.floors_list, rm.name, fl.name, 'Lantai 1') AS room_name,
         COALESCE(rm.room_type, fl.room_type, 'FLOOR') AS room_type,
-        COALESCE(v.id, fv.id, 1) AS venue_id,
-        COALESCE(v.name, fv.name, 'TitikFokus Hub') AS venue_name,
-        COALESCE(v.city, fv.city, 'JAKARTA') AS venue_city,
+        1 AS venue_id,
         COALESCE(TO_CHAR(b.booking_date, 'YYYY-MM-DD'), TO_CHAR(ts.slot_date, 'YYYY-MM-DD')) AS slot_date,
         COALESCE(TO_CHAR(b.start_time, 'HH24:MI'), TO_CHAR(ts.start_time, 'HH24:MI')) AS start_time,
         COALESCE(TO_CHAR(b.end_time, 'HH24:MI'), TO_CHAR(ts.end_time, 'HH24:MI')) AS end_time,
@@ -102,9 +101,7 @@ export async function GET(request) {
       LEFT JOIN public.time_slots ts ON b.slot_id = ts.id
       LEFT JOIN public.spaces sp ON ts.space_id = sp.id
       LEFT JOIN public.rooms rm ON ts.room_id = rm.id
-      LEFT JOIN public.venues v ON rm.venue_id = v.id
       LEFT JOIN public.rooms fl ON b.floor_id = fl.id
-      LEFT JOIN public.venues fv ON fl.venue_id = fv.id
       LEFT JOIN public.payments p ON p.booking_id = b.id
       LEFT JOIN LATERAL (
         SELECT
@@ -154,7 +151,12 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      transactions: rows,
+      transactions: rows.map((r) => ({
+        ...r,
+        venue_id: VENUE_PROFILE.id,
+        venue_name: VENUE_PROFILE.name,
+        venue_city: VENUE_PROFILE.city,
+      })),
       meta: {
         totalCount,
         totalRevenue: Number(m.total_revenue || 0),

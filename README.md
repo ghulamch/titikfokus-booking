@@ -11,7 +11,7 @@ Platform reservasi coworking space dan ruang kerja berbasis web yang dibangun de
 - **Sistem Kunci Sementara (*Desk Lock*)**: Meja yang dipilih dikunci sementara selama proses checkout untuk mencegah *double booking*.
 - **Pembayaran Terintegrasi** (`/pembayaran/[code]`): Mendukung pembayaran melalui **PayBridge** (QRIS, Virtual Account, dll.) lengkap dengan pembaruan status otomatis via webhook (`/api/payments/webhook`).
 - **E-Ticket & QR Check-In** (`/pesanan`, `/pesanan/[code]`): Tiket digital dengan QR Code unik untuk proses validasi kedatangan di lokasi.
-- **Promo & Poin Loyalitas** (`/promo`, `/profil`): Dukungan kode promo/diskon serta akumulasi dan penukaran poin Rupiah.
+- **Poin Loyalitas** (`/profil`): Akumulasi dan penukaran poin Rupiah.
 - **Autentikasi Lengkap** (`/login`, `/register`, `/verify-otp`, `/lupa-password`): Login menggunakan email & password, verifikasi OTP via email, serta **Google OAuth**.
 
 ### Admin, Resepsionis & Operasional (`/admin`)
@@ -50,7 +50,6 @@ src/
 │   ├── pembayaran/[code]/  # Halaman checkout & instruksi pembayaran
 │   ├── pesanan/            # Daftar pesanan & detail e-ticket QR
 │   ├── profil/             # Profil pengguna & riwayat poin
-│   ├── promo/              # Daftar & detail promo
 │   ├── register/           # Pendaftaran akun baru
 │   ├── ruang/              # Katalog ruang & denah pemesanan interaktif
 │   ├── verify-otp/         # Verifikasi kode OTP
