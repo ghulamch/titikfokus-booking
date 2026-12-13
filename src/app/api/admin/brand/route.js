@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 const BRAND_PATH = path.join(process.cwd(), "src", "config", "brand.json");
 const ALLOWED_KEYS = [
@@ -35,7 +36,7 @@ export async function GET(request) {
 }
 
 export async function PUT(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     const body = await request.json();
@@ -56,6 +57,14 @@ export async function PUT(request) {
     }
     const updated = { ...current, ...sanitized };
     await fs.writeFile(BRAND_PATH, JSON.stringify(updated, null, 2) + "\n", "utf-8");
+    await recordAuditLog({
+      tableName: "brand_settings",
+      recordId: 1,
+      actionType: "UPDATE",
+      oldValues: current,
+      newValues: updated,
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true, brand: updated });
   } catch (err) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

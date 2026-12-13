@@ -208,7 +208,7 @@ export default function LoginPage() {
                 <label htmlFor="login-password" className="block text-sm font-bold text-[#141414]">
                   Password
                 </label>
-                <Link href={localePath("/lupa-pin")} className="text-xs font-semibold text-[#D94E32] hover:underline">
+                <Link href={localePath("/lupa-password")} className="text-xs font-semibold text-[#D94E32] hover:underline">
                   {isId ? "Lupa password?" : "Forgot password?"}
                 </Link>
               </div>

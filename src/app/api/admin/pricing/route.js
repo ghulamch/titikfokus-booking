@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { ensurePricingSchema, getPricingSettings } from "@/lib/pricing-db";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(request) {
   try {
@@ -61,6 +62,14 @@ export async function PUT(request) {
          WHERE id = (SELECT id FROM public.pricing_settings ORDER BY id ASC LIMIT 1)`,
         [fee, holidayDates, weekendDays]
       );
+      await recordAuditLog({
+        tableName: "pricing_settings",
+        recordId: 1,
+        actionType: "UPDATE",
+        oldValues: {},
+        newValues: { serviceFeePerTicket: fee, holidayDates: body.holidayDates || [], weekendDays: body.weekendDays || [0, 6] },
+        changedBy: sessionUser.name || sessionUser.email || "Admin",
+      });
       return NextResponse.json({ success: true });
     }
 
@@ -86,6 +95,19 @@ export async function PUT(request) {
           roomId,
         ]
       );
+      await recordAuditLog({
+        tableName: "rooms",
+        recordId: roomId,
+        actionType: "UPDATE",
+        oldValues: {},
+        newValues: {
+          roomId,
+          weekdaySurcharge: body.weekdaySurcharge ?? 0,
+          weekendSurcharge: body.weekendSurcharge ?? 10000,
+          holidaySurcharge: body.holidaySurcharge ?? 10000,
+        },
+        changedBy: sessionUser.name || sessionUser.email || "Admin",
+      });
       return NextResponse.json({ success: true });
     }
 

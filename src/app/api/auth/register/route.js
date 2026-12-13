@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
 import { hashSecret } from "@/lib/password";
 import { BRAND } from "@/lib/brand";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(request) {
   try {
@@ -67,6 +68,15 @@ export async function POST(request) {
        RETURNING id, name, phone_number, email, role, created_at`,
       [fullName, email, phoneNumber, passwordHash]
     );
+
+    await recordAuditLog({
+      tableName: "users",
+      recordId: res.rows[0].id,
+      actionType: "INSERT",
+      oldValues: {},
+      newValues: { id: res.rows[0].id, name: fullName, email, role: "USER" },
+      changedBy: fullName,
+    });
 
     return NextResponse.json({
       success: true,

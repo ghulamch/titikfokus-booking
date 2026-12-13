@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 import { getPaybridgeConfig } from "@/lib/paybridge";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(request) {
   const { error } = await requireStaff(request, ["ADMIN"]);
@@ -39,7 +40,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePaymentMethodsTable();
@@ -60,6 +61,14 @@ export async function POST(request) {
         body.is_active !== false,
       ]
     );
+    await recordAuditLog({
+      tableName: "payment_methods",
+      recordId: res.rows[0].id,
+      actionType: "INSERT",
+      oldValues: {},
+      newValues: res.rows[0],
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true, paymentMethod: res.rows[0] }, { status: 201 });
   } catch (error) {
     console.error("POST /api/admin/payment-methods error:", error);
@@ -68,7 +77,7 @@ export async function POST(request) {
 }
 
 export async function PUT(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePaymentMethodsTable();
@@ -94,6 +103,14 @@ export async function PUT(request) {
     if (res.rows.length === 0) {
       return NextResponse.json({ success: false, error: "Metode tidak ditemukan." }, { status: 404 });
     }
+    await recordAuditLog({
+      tableName: "payment_methods",
+      recordId: id,
+      actionType: "UPDATE",
+      oldValues: {},
+      newValues: res.rows[0],
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true, paymentMethod: res.rows[0] });
   } catch (error) {
     console.error("PUT /api/admin/payment-methods error:", error);
@@ -102,7 +119,7 @@ export async function PUT(request) {
 }
 
 export async function DELETE(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePaymentMethodsTable();
@@ -112,6 +129,14 @@ export async function DELETE(request) {
       return NextResponse.json({ success: false, error: "ID tidak valid." }, { status: 400 });
     }
     await query("DELETE FROM payment_methods WHERE id = $1", [id]);
+    await recordAuditLog({
+      tableName: "payment_methods",
+      recordId: id,
+      actionType: "DELETE",
+      oldValues: { id },
+      newValues: {},
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("DELETE /api/admin/payment-methods error:", error);

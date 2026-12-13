@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { ensurePromosTable, slugifyPromo } from "@/lib/promos-db";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(request) {
   const { error } = await requireStaff(request, ["ADMIN"]);
@@ -22,7 +23,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePromosTable();
@@ -69,6 +70,14 @@ export async function POST(request) {
         body.is_active !== false,
       ]
     );
+    await recordAuditLog({
+      tableName: "promos",
+      recordId: res.rows[0].id,
+      actionType: "INSERT",
+      oldValues: {},
+      newValues: { id: res.rows[0].id, title: res.rows[0].title, code: res.rows[0].code },
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true, promo: res.rows[0] }, { status: 201 });
   } catch (error) {
     console.error("POST /api/admin/promos error:", error);
@@ -77,7 +86,7 @@ export async function POST(request) {
 }
 
 export async function PUT(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePromosTable();
@@ -142,6 +151,14 @@ export async function PUT(request) {
     if (res.rows.length === 0) {
       return NextResponse.json({ success: false, error: "Promo tidak ditemukan." }, { status: 404 });
     }
+    await recordAuditLog({
+      tableName: "promos",
+      recordId: id,
+      actionType: "UPDATE",
+      oldValues: {},
+      newValues: { id, title: res.rows[0].title, code: res.rows[0].code, is_active: res.rows[0].is_active },
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true, promo: res.rows[0] });
   } catch (error) {
     console.error("PUT /api/admin/promos error:", error);
@@ -150,7 +167,7 @@ export async function PUT(request) {
 }
 
 export async function DELETE(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
   try {
     await ensurePromosTable();
@@ -160,6 +177,14 @@ export async function DELETE(request) {
       return NextResponse.json({ success: false, error: "ID promo tidak valid." }, { status: 400 });
     }
     await query("DELETE FROM promos WHERE id = $1", [id]);
+    await recordAuditLog({
+      tableName: "promos",
+      recordId: id,
+      actionType: "DELETE",
+      oldValues: { id },
+      newValues: {},
+      changedBy: user.name || user.email || "Admin",
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("DELETE /api/admin/promos error:", error);

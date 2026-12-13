@@ -9,6 +9,7 @@ import {
 import { requireAuth } from "@/lib/session";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { settleBookingPoints, refundBookingPoints } from "@/lib/points";
+import { recordAuditLog } from "@/lib/audit";
 
 async function loadAuthorizedBooking(code, user) {
   await ensurePaymentMethodsTable();
@@ -61,6 +62,14 @@ export async function GET(request, context) {
             await refundBookingPoints(booking.id);
             await query(`DELETE FROM public.booking_desks WHERE booking_id = $1`, [booking.id]);
           }
+          await recordAuditLog({
+            tableName: "payments",
+            recordId: booking.id,
+            actionType: nextStatus === "PAID" ? "PAYMENT_SETTLED" : "UPDATE",
+            oldValues: { status: "PENDING" },
+            newValues: { booking_code: booking.booking_code, status: nextStatus },
+            changedBy: "PayBridge Sync",
+          });
         }
       } catch (err) {
         console.warn("PayBridge status check warning:", err.message);
@@ -120,6 +129,15 @@ export async function POST(request, context) {
       await refundBookingPoints(booking.id);
       await query(`DELETE FROM public.booking_desks WHERE booking_id = $1`, [booking.id]);
     }
+
+    await recordAuditLog({
+      tableName: "payments",
+      recordId: booking.id,
+      actionType: validStatus === "PAID" ? "PAYMENT_SETTLED" : "UPDATE",
+      oldValues: { status: booking.status },
+      newValues: { booking_code: booking.booking_code, status: validStatus },
+      changedBy: `${auth.user.name || auth.user.email || "User"} (Simulasi)`,
+    });
 
     return NextResponse.json({
       success: true,

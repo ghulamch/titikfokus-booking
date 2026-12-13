@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getPool, query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 const VALID_CATEGORIES = new Set([
   "INDIVIDUAL_DESK",
@@ -132,6 +133,15 @@ export async function POST(request) {
        RETURNING id, venue_id, name, floor_number, grid_cols, grid_rows, total_capacity`,
       [venueId, String(name).trim(), floorNum, cols, rows]
     );
+
+    await recordAuditLog({
+      tableName: "rooms",
+      recordId: ins.rows[0].id,
+      actionType: "INSERT",
+      oldValues: {},
+      newValues: ins.rows[0],
+      changedBy: auth.user.name || auth.user.email || "Admin",
+    });
 
     return NextResponse.json({ success: true, floor: { ...ins.rows[0], desks: [] } });
   } catch (err) {
@@ -295,6 +305,22 @@ export async function PUT(request) {
 
     await client.query("COMMIT");
 
+    await recordAuditLog({
+      tableName: "rooms",
+      recordId: Number(floorId),
+      actionType: "UPDATE",
+      oldValues: {},
+      newValues: {
+        floor_id: Number(floorId),
+        name: name || null,
+        grid_cols: cols,
+        grid_rows: rows,
+        desk_count: Array.isArray(desks) ? desks.length : undefined,
+        category_prices: resolvedPrices,
+      },
+      changedBy: auth.user.name || auth.user.email || "Admin",
+    });
+
     const updatedDesks = await query(
       `SELECT id, room_id, desk_number, row_label, seat_number,
               pos_x, pos_y, width_cells, height_cells, space_category, hourly_price, COALESCE(rotation, 0)::int AS rotation, is_active
@@ -343,6 +369,15 @@ export async function DELETE(request) {
         { status: 400 }
       );
     }
+
+    await recordAuditLog({
+      tableName: "rooms",
+      recordId: floorId,
+      actionType: "DELETE",
+      oldValues: { floor_id: floorId },
+      newValues: {},
+      changedBy: auth.user.name || auth.user.email || "Admin",
+    });
 
     return NextResponse.json({ success: true });
   } catch (err) {

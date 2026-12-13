@@ -4,6 +4,7 @@ import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 import { getPaybridgeConfig, verifyPaybridgeWebhookSignature } from "@/lib/paybridge";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { settleBookingPoints, refundBookingPoints } from "@/lib/points";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(request) {
   try {
@@ -71,6 +72,21 @@ export async function POST(request) {
     if (["FAILED", "EXPIRED", "CANCELLED"].includes(validStatus)) {
       await refundBookingPoints(booking.booking_id);
       await query(`DELETE FROM public.booking_desks WHERE booking_id = $1`, [booking.booking_id]);
+    }
+
+    if (validStatus !== String(booking.current_status || "").toUpperCase()) {
+      await recordAuditLog({
+        tableName: "payments",
+        recordId: booking.booking_id,
+        actionType: validStatus === "PAID" ? "PAYMENT_SETTLED" : "UPDATE",
+        oldValues: { status: booking.current_status },
+        newValues: {
+          booking_code: booking.booking_code,
+          status: validStatus,
+          gateway_reference: reference || null,
+        },
+        changedBy: "PayBridge Webhook",
+      });
     }
 
     return NextResponse.json({

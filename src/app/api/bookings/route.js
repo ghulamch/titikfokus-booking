@@ -17,6 +17,7 @@ import { requireAuth } from "@/lib/session";
 import { BRAND } from "@/lib/brand";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { ensurePointsSchema, calculatePointsEarned } from "@/lib/points";
+import { recordAuditLog } from "@/lib/audit";
 
 const MAX_DESKS_PER_BOOKING = 8;
 
@@ -555,6 +556,31 @@ export async function POST(request) {
       );
 
       await client.query("COMMIT");
+
+      await recordAuditLog({
+        tableName: "bookings",
+        recordId: bookingId,
+        actionType: isWalkInPos ? "POS_BOOKING" : "INSERT",
+        oldValues: {},
+        newValues: {
+          booking_code: randomCode,
+          booking_scope: "HOURLY",
+          booking_date: bookingDate,
+          start_time: startHour,
+          end_time: endHour,
+          duration_hours: durationHours,
+          desks: deskItems.map((d) => d.desk_number),
+          total: serverTotalAmount,
+          points_used: pointsUsed,
+          points_earned: pointsEarned,
+          status: initialBookingStatus,
+          payment_method: verifiedPaymentMethod,
+          is_walk_in: isWalkInPos,
+        },
+        changedBy: isWalkInPos
+          ? `${auth.user.name || "Kasir"} (POS)`
+          : customerDisplayName,
+      });
 
       if (initialBookingStatus === "PAID") {
         sendBookingInvoiceEmail(randomCode).catch(() => {});

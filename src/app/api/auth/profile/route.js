@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { requireAuth } from "@/lib/session";
 import { ensurePointsSchema } from "@/lib/points";
+import { recordAuditLog } from "@/lib/audit";
 
 async function ensureProfileColumns() {
   if (globalThis.__userProfileColumnsReady) return;
@@ -101,6 +102,15 @@ export async function PUT(request) {
     }
 
     const u = res.rows[0];
+    await recordAuditLog({
+      tableName: "users",
+      recordId: u.id,
+      actionType: "UPDATE",
+      oldValues: {},
+      newValues: { name: u.name, email: u.email, city: u.city, province: u.province },
+      changedBy: u.name || u.email || "User",
+    });
+
     return NextResponse.json({
       success: true,
       user: {

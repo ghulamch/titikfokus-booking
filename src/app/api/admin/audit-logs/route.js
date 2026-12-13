@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { requireStaff } from "@/lib/session";
+import { ensureAuditLogsTable } from "@/lib/audit";
 
 export async function GET(request) {
   try {
     const auth = await requireStaff(request, ["ADMIN"]);
     if (auth.error) return auth.error;
+
+    await ensureAuditLogsTable();
 
     const { searchParams } = new URL(request.url);
     const exportMode = searchParams.get("export") === "1";
@@ -45,7 +48,7 @@ export async function GET(request) {
         `SELECT id, table_name, record_id, action_type, changed_by, created_at
          FROM audit_logs
          ${whereClause}
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, id DESC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
         [...params, limit, offset]
       ),

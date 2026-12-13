@@ -7,9 +7,10 @@ import {
   updatePaybridgeConfig,
 } from "@/lib/paybridge";
 import { requireStaff } from "@/lib/session";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(request) {
-  const { error } = await requireStaff(request, ["ADMIN"]);
+  const { user, error } = await requireStaff(request, ["ADMIN"]);
   if (error) return error;
 
   try {
@@ -28,6 +29,14 @@ export async function POST(request) {
 
     const cfg = await getPaybridgeConfig();
     if (configOnly) {
+      await recordAuditLog({
+        tableName: "gateway_settings",
+        recordId: 1,
+        actionType: "UPDATE",
+        oldValues: {},
+        newValues: { baseUrl: cfg.baseUrl, isEnabled: cfg.isEnabled, configOnly: true },
+        changedBy: user.name || user.email || "Admin",
+      });
       return NextResponse.json({
         success: true,
         message: "Konfigurasi PayBridge disimpan.",
@@ -110,6 +119,15 @@ export async function POST(request) {
        FROM payment_methods
        ORDER BY is_active DESC, id ASC`
     );
+
+    await recordAuditLog({
+      tableName: "payment_methods",
+      recordId: 1,
+      actionType: "UPDATE",
+      oldValues: {},
+      newValues: { gateway: gatewayName, syncedCount: channels.length, syncedCodes },
+      changedBy: user.name || user.email || "Admin",
+    });
 
     return NextResponse.json({
       success: true,
