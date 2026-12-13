@@ -55,14 +55,16 @@ export function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, [transparentAtTop]);
 
-  const handleLogout = () => {
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  const handleLogout = async () => {
+    setCurrentUser(null);
+    setProfileOpen(false);
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     if (typeof window !== "undefined") {
       localStorage.removeItem("cinepolos_user");
       localStorage.removeItem("mtixx_user");
+      window.location.assign("/");
+      return;
     }
-    setCurrentUser(null);
-    setProfileOpen(false);
     router.push("/");
   };
 

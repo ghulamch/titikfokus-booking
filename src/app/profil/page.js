@@ -400,6 +400,8 @@ export default function ProfileHubPage() {
                   if (typeof window !== "undefined") {
                     localStorage.removeItem("cinepolos_user");
                     localStorage.removeItem("mtixx_user");
+                    window.location.assign(localePath("/"));
+                    return;
                   }
                   router.push(localePath("/"));
                 }}

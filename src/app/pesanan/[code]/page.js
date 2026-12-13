@@ -429,12 +429,12 @@ function TicketDetailContent() {
                     <i className="fi fi-rr-clock text-xl leading-none" aria-hidden="true" />
                   </div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    {isId ? "Penayangan Telah Berakhir" : "Screening Has Ended"}
+                    {isId ? "Sesi Booking Telah Berakhir" : "Booking Session Has Ended"}
                   </h3>
                   <p className="text-xs text-slate-500 leading-relaxed">
                     {isId
                       ? "Sesi booking ini sudah berakhir sehingga QR check-in tidak lagi aktif."
-                      : "The showtime for this ticket has passed, so the redeem QR code is no longer available."}
+                      : "This booking session has ended, so the check-in QR code is no longer active."}
                   </p>
                 </div>
               ) : (
@@ -445,8 +445,8 @@ function TicketDetailContent() {
                     </h3>
                     <p className="text-[11px] text-slate-500">
                       {isId
-                        ? "Tunjukkan kepada petugas di pintu masuk studio."
-                        : "Present this code to the staff at the studio entrance."}
+                        ? "Tunjukkan kepada petugas resepsionis saat check-in."
+                        : "Present this code to the receptionist at check-in."}
                     </p>
                   </div>
 

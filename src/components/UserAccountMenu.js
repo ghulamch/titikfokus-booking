@@ -44,6 +44,8 @@ export function UserAccountMenu({ user, pointsBalance = 0, showPointsPill = true
     if (typeof window !== "undefined") {
       localStorage.removeItem("cinepolos_user");
       localStorage.removeItem("mtixx_user");
+      window.location.assign(localePath("/"));
+      return;
     }
     router.push(localePath("/"));
     router.refresh();

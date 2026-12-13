@@ -1112,11 +1112,13 @@ export default function AdminDashboardPage() {
     setToast({ id: Date.now(), type, title, message });
   };
 
-  const handleLogout = () => {
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => { });
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => { });
     if (typeof window !== "undefined") {
       localStorage.removeItem("cinepolos_user");
       localStorage.removeItem("mtixx_user");
+      window.location.assign("/admin/login");
+      return;
     }
     router.push("/admin/login");
   };
@@ -3226,33 +3228,6 @@ export default function AdminDashboardPage() {
                           </button>
                         ))}
                       </div>
-                    </div>
-
-                    {/* 5. Top Film Box Office (Real DB) */}
-                    <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold text-slate-900 tracking-tight">Film Terlaris</h4>
-                        <span className="text-[10px] tabular-nums text-slate-400">Box Office</span>
-                      </div>
-                      {dashboardData.topProducts && dashboardData.topProducts.length > 0 ? (
-                        <ol className="space-y-2.5 text-xs text-slate-700">
-                          {dashboardData.topProducts.slice(0, 4).map((prod, idx) => (
-                            <li key={prod.id} className="flex items-center justify-between gap-2" title={`${prod.title} (${prod.tickets_sold} tiket)`}>
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="w-5 h-5 rounded-md bg-[var(--brand-primary-soft)] text-[var(--brand-primary-dark)] font-bold tabular-nums text-[10px] flex items-center justify-center shrink-0">
-                                  {idx + 1}
-                                </span>
-                                <span className="truncate font-semibold text-slate-800">{prod.title}</span>
-                              </div>
-                              <span className="text-[11px] font-sans font-bold text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-100 tabular-nums shrink-0">
-                                {prod.tickets_sold} tiket
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
-                      ) : (
-                        <p className="text-[11px] text-slate-400">Belum ada data penjualan</p>
-                      )}
                     </div>
                   </div>
                 </div>
