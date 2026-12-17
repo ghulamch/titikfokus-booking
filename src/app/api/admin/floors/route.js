@@ -351,3 +351,51 @@ export async function DELETE(request) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export async function PATCH(request) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    const auth = await requireStaff(request, ["ADMIN", "OFFICER"]);
+    if (auth.error) return auth.error;
+
+    await initDatabase();
+    const body = await request.json();
+    const orderedIds = Array.isArray(body?.orderedFloorIds)
+      ? body.orderedFloorIds.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+      : [];
+
+    if (orderedIds.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Daftar urutan lantai tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    await client.query("BEGIN");
+    for (let idx = 0; idx < orderedIds.length; idx += 1) {
+      await client.query(
+        `UPDATE public.rooms SET floor_number = $1 WHERE id = $2`,
+        [idx + 1, orderedIds[idx]]
+      );
+    }
+    await client.query("COMMIT");
+
+    await recordAuditLog({
+      tableName: "rooms",
+      recordId: orderedIds[0],
+      actionType: "FLOOR_REORDER",
+      oldValues: {},
+      newValues: { orderedFloorIds: orderedIds },
+      changedBy: auth.user.name || auth.user.email || "Admin",
+    });
+
+    return NextResponse.json({ success: true, orderedFloorIds: orderedIds });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("PATCH /api/admin/floors error:", err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } finally {
+    client.release();
+  }
+}

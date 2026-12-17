@@ -14,7 +14,7 @@ import { recordAuditLog } from "@/lib/audit";
 async function loadAuthorizedBooking(code, user) {
   await ensurePaymentMethodsTable();
   const res = await query(
-    `SELECT b.id, b.booking_code, b.user_id, b.status, b.total_amount, b.expires_at,
+    `SELECT b.id, b.booking_code, b.user_id, b.status, b.total_amount, b.expires_at, b.invoice_sent_at,
             p.gateway_reference, p.merchant_order_id, p.payment_status, p.checkout_url
      FROM bookings b
      LEFT JOIN payments p ON p.booking_id = b.id
@@ -74,6 +74,11 @@ export async function GET(request, context) {
       } catch (err) {
         console.warn("PayBridge status check warning:", err.message);
       }
+    }
+
+    // Catch-up: if already PAID/CONFIRMED (e.g. settled via webhook earlier) but invoice never went out, send now
+    if (["PAID", "CONFIRMED"].includes(String(booking.status || "").toUpperCase()) && !booking.invoice_sent_at) {
+      await sendBookingInvoiceEmail(booking.booking_code).catch(() => {});
     }
 
     return NextResponse.json({

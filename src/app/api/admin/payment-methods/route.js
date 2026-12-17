@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
+import { cleanPaymentMethodName, ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 import { getPaybridgeConfig } from "@/lib/paybridge";
 import { requireStaff } from "@/lib/session";
 import { recordAuditLog } from "@/lib/audit";
@@ -20,7 +20,10 @@ export async function GET(request) {
     ]);
     return NextResponse.json({
       success: true,
-      paymentMethods: res.rows,
+      paymentMethods: res.rows.map((m) => ({
+        ...m,
+        name: cleanPaymentMethodName(m.name, m.code),
+      })),
       gatewayConfig: {
         baseUrl: gwCfg.baseUrl,
         isEnabled: gwCfg.isEnabled,

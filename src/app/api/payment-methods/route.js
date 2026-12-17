@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
+import { cleanPaymentMethodName, ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 
 export async function GET() {
   try {
@@ -11,7 +11,13 @@ export async function GET() {
        WHERE is_active = TRUE
        ORDER BY id ASC`
     );
-    return NextResponse.json({ success: true, paymentMethods: res.rows });
+    return NextResponse.json({
+      success: true,
+      paymentMethods: res.rows.map((m) => ({
+        ...m,
+        name: cleanPaymentMethodName(m.name, m.code),
+      })),
+    });
   } catch (error) {
     console.error("GET /api/payment-methods error:", error);
     return NextResponse.json(

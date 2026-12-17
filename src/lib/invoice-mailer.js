@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { query } from "@/lib/db";
 import { BRAND, BRAND_EMAIL_DOMAIN, ACCENT_COLOR, PRIMARY_TEAL } from "@/lib/brand";
 import { VENUE_PROFILE } from "@/config/venue";
+import { cleanPaymentMethodName } from "@/lib/payment-methods-db";
 
 const CATEGORY_LABELS = {
   INDIVIDUAL_DESK: "Individual Desk",
@@ -28,30 +29,42 @@ async function ensureInvoiceColumn() {
   globalThis.__titikfokusInvoiceColReady = true;
 }
 
-export async function sendBookingInvoiceEmail(bookingCode) {
+export async function sendBookingInvoiceEmail(bookingCode, { force = false } = {}) {
   let claimedBookingId = null;
   try {
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return { skipped: true, reason: "SMTP not configured" };
+    const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+    const hasResend = Boolean(process.env.RESEND_API_KEY);
+    if (!hasSmtp && !hasResend) {
+      return { delivered: false, skipped: true, reason: "SMTP / Resend belum dikonfigurasi di server." };
     }
 
     await ensureInvoiceColumn();
 
     const cleanCode = String(bookingCode || "").trim();
-    if (!cleanCode) return { skipped: true, reason: "Booking code missing" };
+    if (!cleanCode) return { delivered: false, skipped: true, reason: "Kode booking tidak valid." };
 
-    // Atomic idempotency guard so webhook + polling never send duplicate invoices
+    // Atomic idempotency guard unless forced resend
     const claimRes = await query(
-      `UPDATE public.bookings
-       SET invoice_sent_at = CURRENT_TIMESTAMP
-       WHERE UPPER(booking_code) = UPPER($1)
-         AND status IN ('PAID', 'CONFIRMED')
-         AND invoice_sent_at IS NULL
-       RETURNING id`,
+      force
+        ? `UPDATE public.bookings
+           SET invoice_sent_at = CURRENT_TIMESTAMP
+           WHERE UPPER(booking_code) = UPPER($1)
+             AND status IN ('PAID', 'CONFIRMED')
+           RETURNING id`
+        : `UPDATE public.bookings
+           SET invoice_sent_at = CURRENT_TIMESTAMP
+           WHERE UPPER(booking_code) = UPPER($1)
+             AND status IN ('PAID', 'CONFIRMED')
+             AND invoice_sent_at IS NULL
+           RETURNING id`,
       [cleanCode]
     );
     if (claimRes.rows.length === 0) {
-      return { skipped: true, reason: "Already sent or not paid" };
+      return {
+        delivered: false,
+        skipped: true,
+        reason: force ? "Booking belum berstatus Lunas." : "Invoice sudah pernah terkirim atau booking belum Lunas.",
+      };
     }
     claimedBookingId = claimRes.rows[0].id;
 
@@ -114,7 +127,8 @@ export async function sendBookingInvoiceEmail(bookingCode) {
       color: { dark: "#0B0B0C", light: "#FFFFFF" },
     });
 
-    const brandName = BRAND.brandName || "TitikFokus";
+    const brandName = BRAND.brandName || "Selasar";
+    const cleanPayMethod = cleanPaymentMethodName(row.payment_method || "QRIS", "QRIS");
     const subject = `Invoice & QR Check-In ${brandName} - ${row.booking_code}`;
 
     const desksRowsHtml = desks
@@ -129,7 +143,7 @@ export async function sendBookingInvoiceEmail(bookingCode) {
       .join("");
 
     const pointsUsedHtml = Number(row.points_used || 0) > 0
-      ? `<tr><td colspan="2" style="padding:8px 0;color:#059669;font-weight:600;">Potongan Poin TitikFokus</td><td style="padding:8px 0;text-align:right;font-weight:700;color:#059669;">-${escapeHtml(formatRupiah(row.points_used))}</td></tr>`
+      ? `<tr><td colspan="2" style="padding:8px 0;color:#059669;font-weight:600;">Potongan Poin ${escapeHtml(brandName)}</td><td style="padding:8px 0;text-align:right;font-weight:700;color:#059669;">-${escapeHtml(formatRupiah(row.points_used))}</td></tr>`
       : "";
 
     const pointsEarnedHtml = Number(row.points_earned || 0) > 0
@@ -156,7 +170,7 @@ export async function sendBookingInvoiceEmail(bookingCode) {
           <tr><td style="padding:4px 0;color:#57534e;">Lokasi</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(row.venue_name)} (${escapeHtml(row.floor_name)})</td></tr>
           <tr><td style="padding:4px 0;color:#57534e;">Tanggal</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(row.booking_date)}</td></tr>
           <tr><td style="padding:4px 0;color:#57534e;">Jam Sewa</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(row.start_time)} - ${escapeHtml(row.end_time)} WIB (${Number(row.duration_hours || 1)} jam)</td></tr>
-          <tr><td style="padding:4px 0;color:#57534e;">Metode Bayar</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(row.payment_method || "QRIS")}</td></tr>
+          <tr><td style="padding:4px 0;color:#57534e;">Metode Bayar</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(cleanPayMethod)}</td></tr>
           <tr><td style="padding:4px 0;color:#57534e;">Meja / Kursi</td><td style="padding:4px 0;text-align:right;font-weight:800;color:${ACCENT_COLOR};">${escapeHtml(deskCodes)}</td></tr>
         </table>
 
@@ -196,39 +210,76 @@ export async function sendBookingInvoiceEmail(bookingCode) {
 </body>
 </html>`;
 
-    const port = Number(process.env.SMTP_PORT || 587);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port,
-      secure: process.env.SMTP_SECURE === "true" || port === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
+    const plainText = `Invoice ${brandName}\nKode Booking: ${row.booking_code}\nLokasi: ${row.venue_name} (${row.floor_name})\nTanggal: ${row.booking_date}\nJam: ${row.start_time} - ${row.end_time} WIB\nMeja/Kursi: ${deskCodes}\nMetode: ${cleanPayMethod}\nTotal Dibayar: ${formatRupiah(row.total_amount)}`;
 
-    const smtpUser = String(process.env.SMTP_USER || "").trim();
-    const isGmailSmtp = String(process.env.SMTP_HOST || "").toLowerCase().includes("gmail");
-    const configuredFrom = String(process.env.SMTP_FROM || "").trim();
-    const senderDomain = smtpUser.includes("@") ? smtpUser.split("@")[1] : BRAND_EMAIL_DOMAIN;
-
-    await transporter.sendMail({
-      from: isGmailSmtp || !configuredFrom ? { name: brandName, address: smtpUser } : configuredFrom,
-      to: row.user_email,
-      subject,
-      text: `Invoice ${brandName}\nKode Booking: ${row.booking_code}\nLokasi: ${row.venue_name} (${row.floor_name})\nTanggal: ${row.booking_date}\nJam: ${row.start_time} - ${row.end_time} WIB\nMeja/Kursi: ${deskCodes}\nMetode: ${row.payment_method || "QRIS"}\nTotal Dibayar: ${formatRupiah(row.total_amount)}`,
-      html,
-      attachments: [
-        {
-          filename: `qr-${row.booking_code}.png`,
-          content: qrPngBuffer,
-          cid: "booking-qr",
+    if (hasSmtp) {
+      const port = Number(process.env.SMTP_PORT || 587);
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port,
+        secure: process.env.SMTP_SECURE === "true" || port === 465,
+        connectionTimeout: 12000,
+        greetingTimeout: 12000,
+        socketTimeout: 15000,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
         },
-      ],
-      messageId: `<inv-${row.booking_code}-${Date.now()}@${senderDomain}>`,
-    });
+      });
 
-    return { delivered: true, to: row.user_email };
+      const smtpUser = String(process.env.SMTP_USER || "").trim();
+      const isGmailSmtp = String(process.env.SMTP_HOST || "").toLowerCase().includes("gmail");
+      const configuredFrom = String(process.env.SMTP_FROM || "").trim();
+      const senderDomain = smtpUser.includes("@") ? smtpUser.split("@")[1] : BRAND_EMAIL_DOMAIN;
+
+      await transporter.sendMail({
+        from: isGmailSmtp || !configuredFrom ? { name: brandName, address: smtpUser } : configuredFrom,
+        sender: smtpUser,
+        replyTo: isGmailSmtp ? smtpUser : BRAND.footerEmail || smtpUser,
+        to: row.user_email,
+        subject,
+        text: plainText,
+        html,
+        attachments: [
+          {
+            filename: `qr-${row.booking_code}.png`,
+            content: qrPngBuffer,
+            cid: "booking-qr",
+          },
+        ],
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          "X-Auto-Response-Suppress": "All",
+          "X-Entity-Ref-ID": `inv-${row.booking_code}-${Date.now()}`,
+        },
+        messageId: `<inv-${row.booking_code}-${Date.now()}@${senderDomain}>`,
+      });
+
+      return { delivered: true, via: "smtp", to: row.user_email };
+    }
+
+    // Fallback: Resend HTTP API when SMTP is absent
+    const resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: process.env.OTP_FROM_EMAIL || `${brandName} <no-reply@${BRAND_EMAIL_DOMAIN}>`,
+        reply_to: BRAND.footerEmail || undefined,
+        to: [row.user_email],
+        subject,
+        text: plainText,
+        html: html.replace("cid:booking-qr", `data:image/png;base64,${qrPngBuffer.toString("base64")}`),
+      }),
+    });
+    if (!resendRes.ok) {
+      const errText = await resendRes.text();
+      throw new Error(`Resend HTTP ${resendRes.status}: ${errText}`);
+    }
+
+    return { delivered: true, via: "resend", to: row.user_email };
   } catch (err) {
     if (claimedBookingId) {
       await query(`UPDATE public.bookings SET invoice_sent_at = NULL WHERE id = $1`, [claimedBookingId]).catch(() => {});

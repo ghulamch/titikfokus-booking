@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { ensurePaymentMethodsTable, inferPaymentCategory } from "@/lib/payment-methods-db";
+import { cleanPaymentMethodName, ensurePaymentMethodsTable, inferPaymentCategory } from "@/lib/payment-methods-db";
 import {
   fetchPaybridgePaymentMethods,
   getPaybridgeConfig,
@@ -75,13 +75,14 @@ export async function POST(request) {
     const syncedCodes = [];
     for (const ch of channels) {
       const code = String(ch.code || ch.name || "").trim();
-      const name = String(ch.name || ch.code || "").trim();
+      const name = cleanPaymentMethodName(ch.name || ch.code, code);
       const fee = Math.max(0, Number(ch.fee || 0));
       if (!name) continue;
       syncedCodes.push(code);
 
       const category = inferPaymentCategory(code, name);
-      const desc = `Via ${gatewayName.toUpperCase()} (${code})${fee > 0 ? ` • Biaya admin Rp${fee.toLocaleString("id-ID")}` : " • Gratis biaya admin"}`;
+      const gwLabel = cleanPaymentMethodName(gatewayName, "PAYBRIDGE").toUpperCase();
+      const desc = `Via ${gwLabel} (${code})${fee > 0 ? ` • Biaya admin Rp${fee.toLocaleString("id-ID")}` : " • Gratis biaya admin"}`;
 
       const existing = await query(
         `SELECT id FROM payment_methods WHERE LOWER(COALESCE(code, '')) = LOWER($1) OR LOWER(name) = LOWER($2) LIMIT 1`,

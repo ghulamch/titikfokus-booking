@@ -9,6 +9,7 @@ import { useLiveBrand } from "@/lib/useLiveBrand";
 import { DeskChairVisual, isFacilityCategory } from "@/components/DeskChairVisual";
 import { EditorialHeader } from "@/components/EditorialHeader";
 import { UserAccountMenu } from "@/components/UserAccountMenu";
+import { CustomDatePicker, CustomOptionSelect } from "@/components/BookingPickers";
 
 function formatRupiah(num) {
   return "Rp" + Number(num || 0).toLocaleString("id-ID");
@@ -380,12 +381,11 @@ export default function UserBookingDashboardPage() {
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 1. Tanggal Booking
               </label>
-              <input
-                type="date"
-                min={minDate}
+              <CustomDatePicker
                 value={bookingDate}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
+                minDate={minDate}
+                onChange={handleDateChange}
+                ariaLabel="1. Tanggal Booking"
               />
             </div>
 
@@ -393,52 +393,54 @@ export default function UserBookingDashboardPage() {
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 2. Jam Mulai
               </label>
-              <select
+              <CustomOptionSelect
                 value={startHour}
-                onChange={(e) => handleStartHourChange(e.target.value)}
-                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
-              >
-                {START_HOURS.map((h) => {
-                  const past = isStartHourPast(h);
-                  return (
-                    <option key={h} value={h} disabled={past}>
-                      {h} WIB{past ? " (Lewat)" : ""}
-                    </option>
-                  );
-                })}
-              </select>
+                onChange={handleStartHourChange}
+                ariaLabel="2. Jam Mulai"
+                options={START_HOURS.map((h) => ({
+                  value: h,
+                  label: `${h} WIB`,
+                  disabled: isStartHourPast(h),
+                  disabledLabel: "Lewat",
+                }))}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 3. Jam Selesai ({durationHours} Jam)
               </label>
-              <select
+              <CustomOptionSelect
                 value={endHour}
-                onChange={(e) => setEndHour(e.target.value)}
-                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
-              >
-                {validEndHours.map((h) => (
-                  <option key={h} value={h}>
-                    {h} WIB
-                  </option>
-                ))}
-              </select>
+                onChange={setEndHour}
+                ariaLabel="3. Jam Selesai"
+                options={validEndHours.map((h) => {
+                  const sH = Number(startHour.split(":")[0] || 8);
+                  const eH = Number(h.split(":")[0] || 9);
+                  const diff = Math.max(1, eH - sH);
+                  return {
+                    value: h,
+                    label: `${h} WIB`,
+                    hint: `${diff} jam`,
+                  };
+                })}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 4. Filter Kategori
               </label>
-              <select
+              <CustomOptionSelect
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
-              >
-                <option value="ALL">Semua Kategori</option>
-                <option value="INDIVIDUAL_DESK">Individual Desk</option>
-                <option value="GROUP_DESK">Group Desk</option>
-              </select>
+                onChange={setCategoryFilter}
+                ariaLabel="4. Filter Kategori"
+                options={[
+                  { value: "ALL", label: "Semua Kategori" },
+                  { value: "INDIVIDUAL_DESK", label: "Individual Desk" },
+                  { value: "GROUP_DESK", label: "Group Desk" },
+                ]}
+              />
             </div>
           </div>
 
@@ -723,7 +725,7 @@ export default function UserBookingDashboardPage() {
                           : "border-neutral-300 bg-white text-neutral-800 hover:border-[#111111]"
                       }`}
                     >
-                      <span>{pm.name}</span>
+                      <span>{String(pm.name || "").replace(/\s*\bsimulator\b\s*/gi, " ").trim() || pm.name}</span>
                       <span className={Number(selectedPmId) === Number(pm.id) ? "text-[#F6B93B]" : "text-neutral-600"}>
                         {Number(pm.fee || 0) > 0 ? `+${formatRupiah(pm.fee)}` : "Gratis"}
                       </span>

@@ -1,7 +1,20 @@
 import { query } from "@/lib/db";
 
+export function cleanPaymentMethodName(rawName, fallbackCode = "") {
+  const cleaned = String(rawName || fallbackCode || "")
+    .replace(/\s*\bsimulator\b\s*/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!cleaned) {
+    const codeClean = String(fallbackCode || "").trim();
+    return codeClean || "QRIS";
+  }
+  if (/^qris$/i.test(cleaned)) return "QRIS";
+  return cleaned;
+}
+
 export async function ensurePaymentMethodsTable() {
-  if (globalThis.__paymentMethodsTableReadyV3) return;
+  if (globalThis.__paymentMethodsTableReadyV4) return;
   await query(`
     CREATE TABLE IF NOT EXISTS payment_methods (
       id SERIAL PRIMARY KEY,
@@ -47,7 +60,20 @@ export async function ensurePaymentMethodsTable() {
        ('M2', 'Mandiri Virtual Account', 'Virtual Account', 'Transfer otomatis via Livin by Mandiri', 0, TRUE)`
     );
   }
-  globalThis.__paymentMethodsTableReadyV3 = true;
+  // Clean legacy "Simulator" suffix from synced payment channels & historical records
+  await query(`
+    UPDATE payment_methods
+    SET name = COALESCE(NULLIF(TRIM(REGEXP_REPLACE(name, '\\s*\\bsimulator\\b\\s*', ' ', 'gi')), ''), COALESCE(NULLIF(code, ''), 'QRIS'))
+    WHERE name ~* '\\bsimulator\\b'
+  `).catch(() => {});
+
+  await query(`
+    UPDATE payments
+    SET payment_method = COALESCE(NULLIF(TRIM(REGEXP_REPLACE(payment_method, '\\s*\\bsimulator\\b\\s*', ' ', 'gi')), ''), 'QRIS')
+    WHERE payment_method ~* '\\bsimulator\\b'
+  `).catch(() => {});
+
+  globalThis.__paymentMethodsTableReadyV4 = true;
 }
 
 export function inferPaymentCategory(code, name) {

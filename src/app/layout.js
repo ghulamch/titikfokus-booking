@@ -5,6 +5,14 @@ import { BrandStyleSync } from "@/components/BrandStyleSync";
 export const metadata = {
   title: `${BRAND.brandName}: ${BRAND.footerTaglineId} | Booking Coworking Space`,
   description: `Platform resmi reservasi coworking space ${BRAND.brandName}. Pesan Individual Desk dan Group Desk per jam secara real-time, sistem poin Rupiah, & QR check-in.`,
+  icons: {
+    icon: [
+      { url: "/icon.png", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    shortcut: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({ children }) {

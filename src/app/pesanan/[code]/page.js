@@ -8,6 +8,7 @@ import { useLang } from "@/lib/i18n";
 import { EditorialHeader } from "@/components/EditorialHeader";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
+import { CustomDatePicker, CustomOptionSelect } from "@/components/BookingPickers";
 
 function formatRupiah(num) {
   return "Rp" + Number(num || 0).toLocaleString("id-ID");
@@ -52,6 +53,8 @@ function TicketDetailContent() {
   const [savedFeedback, setSavedFeedback] = useState(null);
   const [savingFeedback, setSavingFeedback] = useState(false);
   const [feedbackNotice, setFeedbackNotice] = useState("");
+  const [sendingInvoice, setSendingInvoice] = useState(false);
+  const [invoiceNotice, setInvoiceNotice] = useState({ type: "", text: "" });
 
   const loadBooking = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
@@ -274,6 +277,27 @@ function TicketDetailContent() {
     }
   };
 
+  const handleSendInvoiceEmail = async () => {
+    if (!booking?.booking_code || sendingInvoice) return;
+    setSendingInvoice(true);
+    setInvoiceNotice({ type: "", text: "" });
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking.booking_code)}/invoice`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        setInvoiceNotice({ type: "error", text: json?.error || "Gagal mengirim invoice ke email." });
+      } else {
+        setInvoiceNotice({ type: "success", text: json.message });
+      }
+    } catch {
+      setInvoiceNotice({ type: "error", text: "Koneksi gagal saat mengirim invoice email." });
+    } finally {
+      setSendingInvoice(false);
+    }
+  };
+
   const durationHoursNum = Math.max(1, Number(booking?.duration_hours || 1));
   const maxStartHour = 23 - durationHoursNum;
   const startTimeOptions = [];
@@ -316,16 +340,50 @@ function TicketDetailContent() {
           </div>
 
           {booking && (
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="print:hidden inline-flex items-center gap-2 min-h-[42px] rounded border border-[#0B0B0C] bg-white hover:bg-[#0B0B0C] hover:text-white px-4 text-xs font-bold uppercase tracking-wider text-[#111111] transition cursor-pointer"
-            >
-              <i className="fi fi-rr-print text-sm leading-none" aria-hidden="true" />
-              {isId ? "Cetak / PDF Invoice" : "Print / PDF Invoice"}
-            </button>
+            <div className="print:hidden flex flex-wrap items-center gap-2">
+              {["PAID", "CONFIRMED"].includes(String(booking.status || "").toUpperCase()) && (
+                <button
+                  type="button"
+                  disabled={sendingInvoice}
+                  onClick={handleSendInvoiceEmail}
+                  className="inline-flex items-center gap-2 min-h-[42px] rounded bg-[#0B0B0C] hover:bg-[#DF4A26] px-4 text-xs font-bold uppercase tracking-wider text-white disabled:opacity-50 transition cursor-pointer"
+                >
+                  <i className="fi fi-rr-envelope text-sm leading-none" aria-hidden="true" />
+                  {sendingInvoice
+                    ? isId ? "Mengirim..." : "Sending..."
+                    : isId ? "Kirim Invoice ke Email" : "Email Invoice"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 min-h-[42px] rounded border border-[#0B0B0C] bg-white hover:bg-[#0B0B0C] hover:text-white px-4 text-xs font-bold uppercase tracking-wider text-[#111111] transition cursor-pointer"
+              >
+                <i className="fi fi-rr-print text-sm leading-none" aria-hidden="true" />
+                {isId ? "Cetak / PDF Invoice" : "Print / PDF Invoice"}
+              </button>
+            </div>
           )}
         </div>
+
+        {invoiceNotice.text && (
+          <div
+            className={`print:hidden rounded-lg border px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-3 ${
+              invoiceNotice.type === "error"
+                ? "border-rose-300 bg-rose-50 text-rose-700"
+                : "border-emerald-300 bg-emerald-50 text-emerald-700"
+            }`}
+          >
+            <span>{invoiceNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setInvoiceNotice({ type: "", text: "" })}
+              className="text-[11px] font-bold underline cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="h-72 rounded-xl bg-neutral-100 border border-dashed border-neutral-300 animate-pulse" />
@@ -685,31 +743,27 @@ function TicketDetailContent() {
                     {showReschedule && (
                       <form onSubmit={handleRescheduleSubmit} className="rounded-lg border border-dashed border-neutral-300 bg-[#FAFAFA] p-4 space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <label className="block space-y-1 text-xs font-semibold text-neutral-700">
-                            <span>Tanggal Baru</span>
-                            <input
-                              type="date"
-                              required
-                              min={todayWib || undefined}
+                          <div className="space-y-1 text-xs font-semibold text-neutral-700">
+                            <span className="block">Tanggal Baru</span>
+                            <CustomDatePicker
                               value={rescheduleDate}
-                              onChange={(e) => setRescheduleDate(e.target.value)}
-                              className="w-full min-h-[42px] rounded border border-neutral-300 bg-white px-3 text-xs text-[#111111]"
+                              minDate={todayWib || undefined}
+                              onChange={setRescheduleDate}
+                              ariaLabel="Tanggal Baru"
                             />
-                          </label>
-                          <label className="block space-y-1 text-xs font-semibold text-neutral-700">
-                            <span>Jam Mulai ({durationHoursNum} jam)</span>
-                            <select
+                          </div>
+                          <div className="space-y-1 text-xs font-semibold text-neutral-700">
+                            <span className="block">Jam Mulai ({durationHoursNum} jam)</span>
+                            <CustomOptionSelect
                               value={rescheduleStart}
-                              onChange={(e) => setRescheduleStart(e.target.value)}
-                              className="w-full min-h-[42px] rounded border border-neutral-300 bg-white px-3 text-xs text-[#111111]"
-                            >
-                              {startTimeOptions.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt} WIB
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              onChange={setRescheduleStart}
+                              ariaLabel="Jam Mulai"
+                              options={startTimeOptions.map((opt) => ({
+                                value: opt,
+                                label: `${opt} WIB`,
+                              }))}
+                            />
+                          </div>
                         </div>
                         <button
                           type="submit"

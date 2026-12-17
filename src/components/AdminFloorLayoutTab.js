@@ -107,7 +107,10 @@ export default function AdminFloorLayoutTab() {
   const [newFloorName, setNewFloorName] = useState("");
   const [newFloorNumber, setNewFloorNumber] = useState(2);
   const [editFloorName, setEditFloorName] = useState("");
+  const [editFloorNumber, setEditFloorNumber] = useState(1);
   const [showEditFloor, setShowEditFloor] = useState(false);
+  const [draggingFloorId, setDraggingFloorId] = useState(null);
+  const [dragOverFloorId, setDragOverFloorId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exportingInventory, setExportingInventory] = useState(false);
@@ -128,6 +131,7 @@ export default function AdminFloorLayoutTab() {
         if (target) {
           setSelectedFloorId(target.id);
           setEditFloorName(target.name || "");
+          setEditFloorNumber(Number(target.floor_number) || 1);
           setGridCols(Number(target.grid_cols) || 10);
           setGridRows(Number(target.grid_rows) || 8);
           setDesks(
@@ -157,10 +161,64 @@ export default function AdminFloorLayoutTab() {
   const handleSelectFloor = (floor) => {
     setSelectedFloorId(floor.id);
     setEditFloorName(floor.name || "");
+    setEditFloorNumber(Number(floor.floor_number) || 1);
     setGridCols(Number(floor.grid_cols) || 10);
     setGridRows(Number(floor.grid_rows) || 8);
     setDesks((floor.desks || []).map((d) => ({ ...d, _key: `d-${d.id}` })));
     setSelectedDeskKey(null);
+  };
+
+  const persistFloorOrder = async (reordered, keepId) => {
+    const orderedFloorIds = reordered.map((f) => Number(f.id));
+    setFloors(reordered.map((f, idx) => ({ ...f, floor_number: idx + 1 })));
+    setSaving(true);
+    setToast({ type: "", text: "" });
+    try {
+      const res = await fetch("/api/admin/floors", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedFloorIds }),
+      }).then((r) => r.json());
+      if (!res.success) throw new Error(res.error || "Gagal mengubah urutan lantai.");
+      setToast({
+        type: "ok",
+        text: `Urutan lantai diperbarui (#1: ${reordered[0]?.name || "Lantai"}). Halaman user otomatis mengikuti urutan ini.`,
+      });
+      await loadFloors(keepId);
+    } catch (err) {
+      setToast({ type: "error", text: err.message });
+      await loadFloors(keepId);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMoveFloor = async (floorId, direction) => {
+    const idx = floors.findIndex((f) => Number(f.id) === Number(floorId));
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= floors.length || saving) return;
+
+    const reordered = [...floors];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(targetIdx, 0, moved);
+    await persistFloorOrder(reordered, floorId);
+  };
+
+  const handleDropFloor = async (targetFloorId) => {
+    const sourceId = Number(draggingFloorId);
+    const targetId = Number(targetFloorId);
+    setDraggingFloorId(null);
+    setDragOverFloorId(null);
+    if (!sourceId || !targetId || sourceId === targetId || saving) return;
+
+    const fromIdx = floors.findIndex((f) => Number(f.id) === sourceId);
+    const toIdx = floors.findIndex((f) => Number(f.id) === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const reordered = [...floors];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    await persistFloorOrder(reordered, selectedFloorId || targetId);
   };
 
   const handleRenameFloor = async (e) => {
@@ -175,12 +233,13 @@ export default function AdminFloorLayoutTab() {
         body: JSON.stringify({
           floorId: selectedFloorId,
           name: editFloorName.trim(),
+          floorNumber: Math.max(1, Number(editFloorNumber) || 1),
           gridCols,
           gridRows,
         }),
       }).then((r) => r.json());
-      if (!res.success) throw new Error(res.error || "Gagal mengubah nama lantai.");
-      setToast({ type: "ok", text: `Nama lantai diubah menjadi "${editFloorName.trim()}".` });
+      if (!res.success) throw new Error(res.error || "Gagal mengubah detail lantai.");
+      setToast({ type: "ok", text: `Lantai "${editFloorName.trim()}" (#${Math.max(1, Number(editFloorNumber) || 1)}) diperbarui.` });
       await loadFloors(selectedFloorId);
     } catch (err) {
       setToast({ type: "error", text: err.message });
@@ -496,25 +555,87 @@ export default function AdminFloorLayoutTab() {
       <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            {floors.map((fl) => (
-              <button
-                key={fl.id}
-                type="button"
-                onClick={() => handleSelectFloor(fl)}
-                className={`rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
-                  Number(fl.id) === Number(selectedFloorId)
-                    ? "bg-[#0B0B0C] text-white"
-                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
-                }`}
-              >
-                {fl.name} ({fl.desks?.length || 0} unit)
-              </button>
-            ))}
+            {floors.map((fl, idx) => {
+              const isSelected = Number(fl.id) === Number(selectedFloorId);
+              const isDragging = Number(draggingFloorId) === Number(fl.id);
+              const isDragTarget = Number(dragOverFloorId) === Number(fl.id) && Number(draggingFloorId) !== Number(fl.id);
+              return (
+                <button
+                  key={fl.id}
+                  type="button"
+                  draggable={floors.length > 1 && !saving}
+                  onDragStart={(e) => {
+                    setDraggingFloorId(fl.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    try {
+                      e.dataTransfer.setData("text/plain", String(fl.id));
+                    } catch {}
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (Number(dragOverFloorId) !== Number(fl.id)) {
+                      setDragOverFloorId(fl.id);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (Number(dragOverFloorId) === Number(fl.id)) {
+                      setDragOverFloorId(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDropFloor(fl.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingFloorId(null);
+                    setDragOverFloorId(null);
+                  }}
+                  onClick={() => handleSelectFloor(fl)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-bold inline-flex items-center gap-2 transition select-none ${
+                    floors.length > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
+                  } ${
+                    isSelected
+                      ? "bg-[#0B0B0C] text-white"
+                      : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                  } ${isDragging ? "opacity-45 scale-95" : ""} ${
+                    isDragTarget ? "ring-2 ring-[#DF4A26] ring-offset-1 scale-[1.03]" : ""
+                  }`}
+                  title={
+                    floors.length > 1
+                      ? `Seret & lepas untuk mengubah urutan tampil (saat ini #${idx + 1})`
+                      : `Urutan tampil #${idx + 1}`
+                  }
+                >
+                  {floors.length > 1 && (
+                    <span
+                      className={`text-[11px] leading-none tracking-tighter opacity-60 ${
+                        isSelected ? "text-neutral-300" : "text-neutral-500"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ⋮⋮
+                    </span>
+                  )}
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                      isSelected ? "bg-[#DF4A26] text-white" : "bg-white text-neutral-600"
+                    }`}
+                  >
+                    #{idx + 1}
+                  </span>
+                  <span>
+                    {fl.name} ({fl.desks?.length || 0} unit)
+                  </span>
+                </button>
+              );
+            })}
             {currentFloor && (
               <button
                 type="button"
                 onClick={() => {
                   setEditFloorName(currentFloor.name || "");
+                  setEditFloorNumber(Number(currentFloor.floor_number) || 1);
                   setShowEditFloor((v) => !v);
                 }}
                 className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
@@ -564,21 +685,58 @@ export default function AdminFloorLayoutTab() {
               }}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="text-[11px] font-bold text-neutral-500">Ubah Nama Lantai Aktif:</span>
+              <span className="text-[11px] font-bold text-neutral-500">Nama &amp; Urutan Lantai Aktif:</span>
               <input
                 type="text"
                 value={editFloorName}
                 onChange={(e) => setEditFloorName(e.target.value)}
                 placeholder="Nama lantai (mis: Lantai 1)"
-                className="rounded-xl border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-[#0B0B0C] w-52"
+                className="rounded-xl border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-[#0B0B0C] w-44"
               />
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-neutral-500">
+                <span>Urutan:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={editFloorNumber}
+                  onChange={(e) => setEditFloorNumber(e.target.value)}
+                  className="rounded-xl border border-neutral-300 px-2.5 py-1.5 text-xs font-bold text-[#0B0B0C] w-16 tabular-nums"
+                  title="Angka lebih kecil muncul lebih dulu di halaman user"
+                />
+              </label>
               <button
                 type="submit"
                 disabled={saving || !editFloorName.trim()}
                 className="rounded-xl bg-neutral-100 border border-neutral-300 px-3 py-1.5 text-xs font-bold text-[#0B0B0C] hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
               >
-                Simpan Nama
+                Simpan Detail
               </button>
+              {floors.length > 1 && (() => {
+                const curIdx = floors.findIndex((f) => Number(f.id) === Number(currentFloor.id));
+                return (
+                  <div className="inline-flex items-center gap-1 pl-1 border-l border-neutral-200">
+                    <button
+                      type="button"
+                      disabled={saving || curIdx <= 0}
+                      onClick={() => handleMoveFloor(currentFloor.id, -1)}
+                      className="rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B0B0C] hover:bg-[#0B0B0C] hover:text-white disabled:opacity-35 cursor-pointer transition"
+                      title="Geser agar muncul lebih dulu di halaman user"
+                    >
+                      ← Maju
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving || curIdx >= floors.length - 1}
+                      onClick={() => handleMoveFloor(currentFloor.id, 1)}
+                      className="rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B0B0C] hover:bg-[#0B0B0C] hover:text-white disabled:opacity-35 cursor-pointer transition"
+                      title="Geser ke urutan berikutnya"
+                    >
+                      Mundur →
+                    </button>
+                  </div>
+                );
+              })()}
             </form>
 
             {floors.length > 1 && (

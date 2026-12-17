@@ -36,7 +36,7 @@ export function AdminPaymentsTab({ showToast }) {
     apiKeyPreview: "",
   });
   const [togglingGw, setTogglingGw] = useState(false);
-  const [liveSync, setLiveSync] = useState(false);
+  const [liveSync, setLiveSync] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
   async function loadMethods() {

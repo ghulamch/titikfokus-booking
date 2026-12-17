@@ -7,7 +7,7 @@ import {
   computeDeskTierPrice,
   getPricingSettings,
 } from "@/lib/pricing-db";
-import { ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
+import { cleanPaymentMethodName, ensurePaymentMethodsTable } from "@/lib/payment-methods-db";
 import {
   createPaybridgeTransaction,
   getPaybridgeConfig,
@@ -357,7 +357,7 @@ export async function POST(request) {
           [Number(body.paymentMethodId)],
         );
         if (pmRes.rows.length > 0 && pmRes.rows[0].is_active) {
-          verifiedPaymentMethod = pmRes.rows[0].name;
+          verifiedPaymentMethod = cleanPaymentMethodName(pmRes.rows[0].name, pmRes.rows[0].code);
           paymentChannelCode = String(
             pmRes.rows[0].code || "qris",
           ).toLowerCase();
@@ -977,7 +977,7 @@ export async function POST(request) {
             );
 
       if (pmLookup.rows.length > 0) {
-        verifiedPaymentMethod = pmLookup.rows[0].name;
+        verifiedPaymentMethod = cleanPaymentMethodName(pmLookup.rows[0].name, pmLookup.rows[0].code);
         paymentChannelCode = pmLookup.rows[0].code || pmLookup.rows[0].name;
         channelFee = Math.max(0, Number(pmLookup.rows[0].fee || 0));
       } else if (paymentMethod && String(paymentMethod).trim()) {

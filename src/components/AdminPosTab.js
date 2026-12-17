@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DeskChairVisual, isFacilityCategory } from "@/components/DeskChairVisual";
 import { exportShiftClosingExcel } from "@/lib/excel-export";
+import { CustomDatePicker, CustomOptionSelect } from "@/components/BookingPickers";
 
 const formatRupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 
@@ -299,35 +300,38 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={posDate}
-              min={todayStr}
-              onChange={(e) => setPosDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
-            />
-            <select
-              value={startHour}
-              onChange={(e) => setStartHour(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
-            >
-              {availableHours.map((h) => (
-                <option key={h.value} value={h.value} disabled={h.disabled}>
-                  {h.label}{h.disabled ? " (Lewat)" : ""}
-                </option>
-              ))}
-            </select>
-            <select
-              value={effectiveDuration}
-              onChange={(e) => setDurationHours(Number(e.target.value))}
-              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
-            >
-              {Array.from({ length: Math.min(6, maxDuration) }, (_, idx) => idx + 1).map((dur) => (
-                <option key={dur} value={dur}>
-                  {dur} Jam (s/d {String(Math.min(24, startHourNum + dur)).padStart(2, "0")}:00)
-                </option>
-              ))}
-            </select>
+            <div className="w-44">
+              <CustomDatePicker
+                value={posDate}
+                minDate={todayStr}
+                onChange={setPosDate}
+                ariaLabel="Tanggal POS"
+              />
+            </div>
+            <div className="w-36">
+              <CustomOptionSelect
+                value={startHour}
+                onChange={setStartHour}
+                ariaLabel="Jam Mulai POS"
+                options={availableHours.map((h) => ({
+                  value: h.value,
+                  label: h.label,
+                  disabled: h.disabled,
+                  disabledLabel: "Lewat",
+                }))}
+              />
+            </div>
+            <div className="w-44">
+              <CustomOptionSelect
+                value={effectiveDuration}
+                onChange={(val) => setDurationHours(Number(val))}
+                ariaLabel="Durasi POS"
+                options={Array.from({ length: Math.min(6, maxDuration) }, (_, idx) => idx + 1).map((dur) => ({
+                  value: dur,
+                  label: `${dur} Jam (s/d ${String(Math.min(24, startHourNum + dur)).padStart(2, "0")}:00)`,
+                }))}
+              />
+            </div>
             <button
               type="button"
               onClick={loadAvailability}
@@ -593,19 +597,22 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                 >
                   Tunai (Cash)
                 </button>
-                {paymentMethods.map((pm) => (
-                  <button
-                    key={pm.id || pm.name}
-                    type="button"
-                    onClick={() => setSelectedPayment(pm.name)}
-                    className={`px-3 py-2 rounded-xl border text-xs font-bold truncate transition cursor-pointer ${selectedPayment === pm.name
-                      ? "bg-[#0B0B0C] text-white border-[#0B0B0C]"
-                      : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
-                      }`}
-                  >
-                    {pm.name}
-                  </button>
-                ))}
+                {paymentMethods.map((pm) => {
+                  const pmLabel = String(pm.name || "").replace(/\s*\bsimulator\b\s*/gi, " ").trim() || pm.name;
+                  return (
+                    <button
+                      key={pm.id || pm.name}
+                      type="button"
+                      onClick={() => setSelectedPayment(pmLabel)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold truncate transition cursor-pointer ${selectedPayment === pmLabel || selectedPayment === pm.name
+                        ? "bg-[#0B0B0C] text-white border-[#0B0B0C]"
+                        : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                        }`}
+                    >
+                      {pmLabel}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

@@ -347,7 +347,7 @@ function PaymentPageContent() {
                   <div className="space-y-1.5">
                     <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-900">
                       <span className="w-2 h-2 rounded-full bg-[#DF4A26]" />
-                      {booking.payment_method || "QRIS"} · {isId ? "Menunggu Pembayaran" : "Awaiting Payment"}
+                      {String(booking.payment_method || "QRIS").replace(/\s*\bsimulator\b\s*/gi, " ").trim() || "QRIS"} · {isId ? "Menunggu Pembayaran" : "Awaiting Payment"}
                     </span>
                     <div className="pt-1">
                       <span className="block text-[11px] text-neutral-600">
