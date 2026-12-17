@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
@@ -73,6 +73,10 @@ export default function UserBookingDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [lockSessionId, setLockSessionId] = useState("");
+  const [lockingDeskId, setLockingDeskId] = useState(null);
+  const [lockExpiresAt, setLockExpiresAt] = useState(null);
+  const [lockRemainingSec, setLockRemainingSec] = useState(0);
 
   useEffect(() => {
     const today = getLocalDateStr(0);
@@ -95,6 +99,13 @@ export default function UserBookingDashboardPage() {
     }
 
     if (typeof window !== "undefined") {
+      let sid = sessionStorage.getItem("selasar_lock_sid");
+      if (!sid) {
+        sid = `sid-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        sessionStorage.setItem("selasar_lock_sid", sid);
+      }
+      setLockSessionId(sid);
+
       const raw = localStorage.getItem("cinepolos_user") || localStorage.getItem("mtixx_user");
       if (!raw) {
         router.replace(localePath("/login?next=/ruang"));
@@ -139,19 +150,22 @@ export default function UserBookingDashboardPage() {
       .catch(() => {});
   }, [localePath, router]);
 
-  useEffect(() => {
-    if (!bookingDate || !startHour || !endHour || startHour >= endHour) return;
-    let cancelled = false;
-    setLoading(true);
-    setErrorMsg("");
-
-    fetch(
-      `/api/availability?date=${encodeURIComponent(bookingDate)}&startHour=${encodeURIComponent(startHour)}&endHour=${encodeURIComponent(endHour)}`,
-      { cache: "no-store" }
-    )
-      .then((r) => r.json())
-      .then((data) => {
-        if (cancelled) return;
+  const loadAvailability = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!bookingDate || !startHour || !endHour || startHour >= endHour) return;
+      if (!silent) {
+        setLoading(true);
+        setErrorMsg("");
+      }
+      const sid =
+        lockSessionId ||
+        (typeof window !== "undefined" ? sessionStorage.getItem("selasar_lock_sid") || "" : "");
+      try {
+        const res = await fetch(
+          `/api/availability?date=${encodeURIComponent(bookingDate)}&startHour=${encodeURIComponent(startHour)}&endHour=${encodeURIComponent(endHour)}&sessionId=${encodeURIComponent(sid)}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json();
         if (data.success) {
           setVenue(data.venue || null);
           const list = data.floors || [];
@@ -159,25 +173,77 @@ export default function UserBookingDashboardPage() {
           setSelectedFloorId((prev) =>
             list.some((f) => Number(f.id) === Number(prev)) ? prev : list[0]?.id || null
           );
-          setSelectedDeskIds((prev) => {
-            const availSet = new Set(
-              list.flatMap((f) => (f.desks || []).filter((d) => !d.isBooked).map((d) => Number(d.id)))
-            );
-            return prev.filter((id) => availSet.has(Number(id)));
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setErrorMsg("Gagal memuat ketersediaan meja.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [bookingDate, startHour, endHour]);
+          const allList = list.flatMap((f) => f.desks || []);
+          const myLockedDesks = allList.filter((d) => d.isLockedByMe && !d.isBooked);
+          const availSet = new Set(
+            allList.filter((d) => !d.isBooked && !d.isLocked).map((d) => Number(d.id))
+          );
+
+          if (myLockedDesks.length > 0) {
+            const serverLockedIds = myLockedDesks.map((d) => Number(d.id));
+            setSelectedDeskIds(serverLockedIds);
+            const minExp = Math.min(
+              ...myLockedDesks
+                .map((d) => (d.lockExpiresAt ? new Date(d.lockExpiresAt).getTime() : Infinity))
+                .filter(Number.isFinite)
+            );
+            if (Number.isFinite(minExp)) {
+              setLockExpiresAt(new Date(minExp).toISOString());
+              setLockRemainingSec(Math.max(0, Math.floor((minExp - Date.now()) / 1000)));
+            }
+          } else {
+            setSelectedDeskIds((prev) => prev.filter((id) => availSet.has(Number(id))));
+          }
+        }
+      } catch {
+        if (!silent) setErrorMsg("Gagal memuat ketersediaan meja.");
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [bookingDate, startHour, endHour, lockSessionId]
+  );
+
+  useEffect(() => {
+    if (!bookingDate || !startHour || !endHour || startHour >= endHour) return;
+    loadAvailability({ silent: false });
+    const intervalId = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        loadAvailability({ silent: true });
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
+  }, [bookingDate, startHour, endHour, loadAvailability]);
+
+  useEffect(() => {
+    if (!lockExpiresAt || selectedDeskIds.length === 0) return;
+    const timer = setInterval(() => {
+      const rem = Math.max(0, Math.floor((new Date(lockExpiresAt).getTime() - Date.now()) / 1000));
+      setLockRemainingSec(rem);
+      if (rem === 0) {
+        setSelectedDeskIds([]);
+        setLockExpiresAt(null);
+        loadAvailability({ silent: true });
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockExpiresAt, selectedDeskIds.length, loadAvailability]);
+
+  const releaseAllLocks = useCallback(() => {
+    const sid =
+      lockSessionId ||
+      (typeof window !== "undefined" ? sessionStorage.getItem("selasar_lock_sid") || "" : "");
+    if (!sid) return;
+    setSelectedDeskIds([]);
+    setLockExpiresAt(null);
+    setLockRemainingSec(0);
+    fetch("/api/availability/lock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "UNLOCK_ALL", sessionId: sid }),
+    }).catch(() => {});
+  }, [lockSessionId]);
 
   const isTodaySelected = Boolean(todayStr && bookingDate === todayStr && currentHourNow !== null);
 
@@ -187,6 +253,7 @@ export default function UserBookingDashboardPage() {
   };
 
   const handleDateChange = (val) => {
+    if (val !== bookingDate) releaseAllLocks();
     setBookingDate(val);
     if (val === todayStr && currentHourNow !== null) {
       const curStart = Number(startHour.split(":")[0]);
@@ -199,12 +266,18 @@ export default function UserBookingDashboardPage() {
   };
 
   const handleStartHourChange = (val) => {
+    if (val !== startHour) releaseAllLocks();
     setStartHour(val);
     const sh = Number(val.split(":")[0]);
     const eh = Number(endHour.split(":")[0]);
     if (eh <= sh) {
       setEndHour(`${String(Math.min(24, sh + 1)).padStart(2, "0")}:00`);
     }
+  };
+
+  const handleEndHourChange = (val) => {
+    if (val !== endHour) releaseAllLocks();
+    setEndHour(val);
   };
 
   const validEndHours = useMemo(() => {
@@ -239,18 +312,66 @@ export default function UserBookingDashboardPage() {
     return map;
   }, [floorDesks]);
 
-  const toggleDesk = (desk) => {
-    if (desk.isBooked) return;
+  const toggleDesk = async (desk) => {
+    if (desk.isBooked || desk.isLocked || lockingDeskId === desk.id) return;
+    if (!currentUser) {
+      router.push(localePath("/login?next=/ruang"));
+      return;
+    }
+
+    const exists = selectedDeskIds.includes(desk.id);
+    if (!exists && selectedDeskIds.length >= 8) {
+      setErrorMsg("Maksimal 8 meja/kursi per transaksi.");
+      return;
+    }
+
+    const sid =
+      lockSessionId ||
+      (typeof window !== "undefined" ? sessionStorage.getItem("selasar_lock_sid") || "default-sid" : "default-sid");
     setErrorMsg("");
-    setSelectedDeskIds((prev) => {
-      const exists = prev.includes(desk.id);
-      if (exists) return prev.filter((id) => id !== desk.id);
-      if (prev.length >= 8) {
-        setErrorMsg("Maksimal 8 meja/kursi per transaksi.");
-        return prev;
+    setLockingDeskId(desk.id);
+
+    try {
+      const res = await fetch("/api/availability/lock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: exists ? "UNLOCK" : "LOCK",
+          deskId: desk.id,
+          date: bookingDate,
+          startHour,
+          endHour,
+          sessionId: sid,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setErrorMsg(json?.error || "Kursi sedang dikunci sementara oleh pengguna lain.");
+        await loadAvailability({ silent: true });
+        return;
       }
-      return [...prev, desk.id];
-    });
+
+      if (exists) {
+        setSelectedDeskIds((prev) => {
+          const next = prev.filter((id) => id !== desk.id);
+          if (next.length === 0) {
+            setLockExpiresAt(null);
+            setLockRemainingSec(0);
+          }
+          return next;
+        });
+      } else {
+        setSelectedDeskIds((prev) => (prev.includes(desk.id) ? prev : [...prev, desk.id]));
+        if (json.expiresAt) {
+          setLockExpiresAt(json.expiresAt);
+          setLockRemainingSec(600);
+        }
+      }
+    } catch {
+      setErrorMsg("Gagal mengunci kursi sementara. Periksa koneksi Anda.");
+    } finally {
+      setLockingDeskId(null);
+    }
   };
 
   const allDesks = useMemo(
@@ -316,6 +437,9 @@ export default function UserBookingDashboardPage() {
           endHour,
           floorId: currentFloor.id,
           deskIds: selectedDesks.map((d) => d.id),
+          sessionId:
+            lockSessionId ||
+            (typeof window !== "undefined" ? sessionStorage.getItem("selasar_lock_sid") || "" : ""),
           paymentMethodId: isFullPoints ? null : (selectedPm?.id || null),
           usePoints: Boolean(usePoints && pointsUsed > 0),
         }),
@@ -412,7 +536,7 @@ export default function UserBookingDashboardPage() {
               </label>
               <CustomOptionSelect
                 value={endHour}
-                onChange={setEndHour}
+                onChange={handleEndHourChange}
                 ariaLabel="3. Jam Selesai"
                 options={validEndHours.map((h) => {
                   const sH = Number(startHour.split(":")[0] || 8);
@@ -451,7 +575,7 @@ export default function UserBookingDashboardPage() {
                 Pilih Lantai:
               </span>
               {floors.map((fl) => {
-                const availCount = (fl.desks || []).filter((d) => !d.isBooked && !isFacilityCategory(d.space_category)).length;
+                const availCount = (fl.desks || []).filter((d) => !d.isBooked && !d.isLocked && !isFacilityCategory(d.space_category)).length;
                 const pickedCount = (fl.desks || []).filter((d) => selectedDeskIds.includes(Number(d.id))).length;
                 const active = Number(fl.id) === Number(currentFloor?.id);
                 return (
@@ -500,10 +624,16 @@ export default function UserBookingDashboardPage() {
                     </span>
                   ))}
                 {floorDesks.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />
-                    Terisi
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                      Dikunci (10m)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />
+                      Terisi
+                    </span>
+                  </>
                 )}
               </div>
             </div>
@@ -565,6 +695,7 @@ export default function UserBookingDashboardPage() {
 
                       const meta = CATEGORY_META[occ.space_category] || CATEGORY_META.INDIVIDUAL_DESK;
                       const isSelected = selectedDeskIds.includes(occ.id);
+                      const isUnavailable = Boolean(occ.isBooked || occ.isLocked);
                       const dimmed =
                         categoryFilter !== "ALL" && occ.space_category !== categoryFilter;
 
@@ -572,38 +703,49 @@ export default function UserBookingDashboardPage() {
                         <button
                           key={occ.id}
                           type="button"
-                          disabled={occ.isBooked}
+                          disabled={isUnavailable || lockingDeskId === occ.id}
                           onClick={() => toggleDesk(occ)}
                           style={{
                             gridColumn: `${x + 1} / span ${Number(occ.width_cells) || 1}`,
                             gridRow: `${y + 1} / span ${Number(occ.height_cells) || 1}`,
                           }}
                           className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${
-                            occ.isBooked
-                              ? "opacity-55 cursor-not-allowed"
+                            isUnavailable
+                              ? "opacity-60 cursor-not-allowed"
                               : isSelected
                                 ? "scale-[1.03] cursor-pointer"
                                 : "hover:scale-[1.03] cursor-pointer"
                           } ${dimmed ? "opacity-30" : ""}`}
-                          title={`${occ.desk_number} · ${meta.label} (${occ.width_cells || 1}x${occ.height_cells || 1}) · ${formatRupiah(occ.hourly_price)}/jam`}
+                          title={
+                            occ.isLocked
+                              ? `${occ.desk_number} sedang dikunci sementara (10 menit) oleh pengguna lain`
+                              : `${occ.desk_number} · ${meta.label} (${occ.width_cells || 1}x${occ.height_cells || 1}) · ${formatRupiah(occ.hourly_price)}/jam`
+                          }
                         >
                           <DeskChairVisual
                             category={occ.space_category}
                             label={occ.desk_number}
                             selected={isSelected}
                             booked={occ.isBooked}
+                            locked={occ.isLocked}
                             rotation={occ.rotation || 0}
                           />
                           <span
                             className={`text-[9px] font-semibold mt-0.5 ${
                               occ.isBooked
                                 ? "text-neutral-400"
-                                : isSelected
-                                  ? "text-[#C2410C] font-bold"
-                                  : "text-neutral-600"
+                                : occ.isLocked
+                                  ? "text-amber-700 font-bold"
+                                  : isSelected
+                                    ? "text-[#C2410C] font-bold"
+                                    : "text-neutral-600"
                             }`}
                           >
-                            {occ.isBooked ? "Terisi" : `${formatRupiah(occ.hourly_price)}/j`}
+                            {occ.isBooked
+                              ? "Terisi"
+                              : occ.isLocked
+                                ? "Dikunci"
+                                : `${formatRupiah(occ.hourly_price)}/j`}
                           </span>
                         </button>
                       );
@@ -616,7 +758,15 @@ export default function UserBookingDashboardPage() {
 
           {/* Checkout Summary Panel */}
           <aside className="rounded-xl border border-dashed border-neutral-300 bg-white p-5 sm:p-6 space-y-5 sticky top-24">
-            <h2 className="text-base font-bold text-[#111111]">Ringkasan Booking</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#111111]">Ringkasan Booking</h2>
+              {selectedDeskIds.length > 0 && lockRemainingSec > 0 && (
+                <span className="rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800 tabular-nums">
+                  Hold {String(Math.floor(lockRemainingSec / 60)).padStart(2, "0")}:
+                  {String(lockRemainingSec % 60).padStart(2, "0")}
+                </span>
+              )}
+            </div>
 
             <div className="rounded-lg bg-[#060608] text-white p-4 space-y-2 text-xs">
               <div className="flex justify-between gap-2">

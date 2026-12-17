@@ -486,14 +486,18 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                       <button
                         key={occ.id}
                         type="button"
-                        disabled={occ.isBooked}
+                        disabled={Boolean(occ.isBooked || occ.isLocked)}
                         onClick={() => toggleDesk(occ, activeFloor)}
-                        title={`${occ.desk_number} • ${isGroup ? "Group Desk" : "Individual Desk"} • ${formatRupiah(occ.hourly_price)}/jam`}
+                        title={
+                          occ.isLocked
+                            ? `${occ.desk_number} sedang dikunci sementara (10 menit)`
+                            : `${occ.desk_number} • ${isGroup ? "Group Desk" : "Individual Desk"} • ${formatRupiah(occ.hourly_price)}/jam`
+                        }
                         style={{
                           gridColumn: `${x + 1} / span ${Number(occ.width_cells) || 1}`,
                           gridRow: `${y + 1} / span ${Number(occ.height_cells) || 1}`,
                         }}
-                        className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${occ.isBooked
+                        className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${occ.isBooked || occ.isLocked
                           ? "opacity-55 cursor-not-allowed"
                           : isSelected
                             ? "scale-[1.03] cursor-pointer"
@@ -505,17 +509,20 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                           label={occ.desk_number}
                           selected={isSelected}
                           booked={occ.isBooked}
+                          locked={occ.isLocked}
                           rotation={occ.rotation || 0}
                         />
                         <span
                           className={`text-[9px] font-semibold mt-0.5 ${occ.isBooked
                             ? "text-neutral-400"
-                            : isSelected
-                              ? "text-[#C2410C] font-bold"
-                              : "text-neutral-600"
+                            : occ.isLocked
+                              ? "text-amber-700 font-bold"
+                              : isSelected
+                                ? "text-[#C2410C] font-bold"
+                                : "text-neutral-600"
                             }`}
                         >
-                          {occ.isBooked ? "Terisi" : `${formatRupiah(occ.hourly_price)}/j`}
+                          {occ.isBooked ? "Terisi" : occ.isLocked ? "Dikunci" : `${formatRupiah(occ.hourly_price)}/j`}
                         </span>
                       </button>
                     );

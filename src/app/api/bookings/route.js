@@ -17,6 +17,7 @@ import { BRAND } from "@/lib/brand";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { ensurePointsSchema, calculatePointsEarned } from "@/lib/points";
 import { recordAuditLog } from "@/lib/audit";
+import { ensureHourlyLocksSchema, purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
 import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 const MAX_DESKS_PER_BOOKING = 8;
@@ -334,6 +335,34 @@ export async function POST(request) {
         );
       }
 
+      await ensureHourlyLocksSchema(client);
+      await purgeExpiredHourlyLocks(client);
+      const hourlySessionId = String(body.sessionId || "").trim();
+      const hourlyLockConflict = await client.query(
+        `SELECT d.desk_number
+         FROM public.hourly_desk_locks l
+         JOIN public.desks d ON d.id = l.desk_id
+         WHERE l.desk_id = ANY($1::int[])
+           AND l.booking_date = $2::date
+           AND l.start_time < $4::time
+           AND l.end_time > $3::time
+           AND l.expires_at > NOW()
+           AND (l.user_id <> $5 OR ($6::text <> '' AND l.session_id <> $6::text))`,
+        [numericDeskIds, bookingDate, `${startHour}:00`, `${endHour}:00`, Number(auth.user.id), hourlySessionId],
+      );
+
+      if (hourlyLockConflict.rows.length > 0) {
+        await client.query("ROLLBACK");
+        const lockedNames = hourlyLockConflict.rows.map((r) => r.desk_number).join(", ");
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Kursi ${lockedNames} sedang dikunci sementara (10 menit) oleh akun lain. Silakan pilih kursi lain.`,
+          },
+          { status: 409 },
+        );
+      }
+
       let verifiedPaymentMethod = "QRIS";
       let paymentChannelCode = "qris";
       let channelFee = 0;
@@ -516,6 +545,12 @@ export async function POST(request) {
           ],
         );
       }
+
+      await client.query(
+        `DELETE FROM public.hourly_desk_locks
+         WHERE user_id = $1 AND desk_id = ANY($2::int[])`,
+        [Number(auth.user.id), numericDeskIds],
+      );
 
       const paidAt = initialBookingStatus === "PAID" ? new Date() : null;
       await client.query(

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
+import { getSessionUser } from "@/lib/session";
+import { purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
 import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 export async function GET(request) {
@@ -14,6 +16,11 @@ export async function GET(request) {
       5,
     );
     const endHour = String(searchParams.get("endHour") || "10:00").slice(0, 5);
+    const sessionId = String(searchParams.get("sessionId") || "").trim();
+    const sessionUser = await getSessionUser(request).catch(() => null);
+    const currentUserId = sessionUser?.id ? Number(sessionUser.id) : null;
+
+    await purgeExpiredHourlyLocks().catch(() => {});
 
     const categoryPrices = await getCategoryPricesMap(query);
     const venue = { ...VENUE_PROFILE, category_prices: categoryPrices };
@@ -42,26 +49,53 @@ export async function GET(request) {
     );
 
     const bookedDeskIds = new Set();
+    const lockMap = new Map();
     if (
       /^\d{4}-\d{2}-\d{2}$/.test(date) &&
       /^\d{2}:\d{2}$/.test(startHour) &&
       /^\d{2}:\d{2}$/.test(endHour) &&
       startHour < endHour
     ) {
-      const overlapRes = await query(
-        `SELECT DISTINCT bd.desk_id
-         FROM public.booking_desks bd
-         JOIN public.bookings b ON b.id = bd.booking_id
-         LEFT JOIN public.time_slots ts ON ts.id = bd.slot_id
-         WHERE b.status NOT IN ('CANCELLED', 'EXPIRED', 'FAILED')
-           AND (b.status = 'PAID' OR b.expires_at > NOW())
-           AND COALESCE(bd.booking_date, b.booking_date, ts.slot_date) = $1::date
-           AND COALESCE(bd.start_time, b.start_time, ts.start_time) < $3::time
-           AND COALESCE(bd.end_time, b.end_time, ts.end_time) > $2::time`,
-        [date, `${startHour}:00`, `${endHour}:00`],
-      );
+      const [overlapRes, locksRes] = await Promise.all([
+        query(
+          `SELECT DISTINCT bd.desk_id
+           FROM public.booking_desks bd
+           JOIN public.bookings b ON b.id = bd.booking_id
+           LEFT JOIN public.time_slots ts ON ts.id = bd.slot_id
+           WHERE b.status NOT IN ('CANCELLED', 'EXPIRED', 'FAILED')
+             AND (b.status = 'PAID' OR b.expires_at > NOW())
+             AND COALESCE(bd.booking_date, b.booking_date, ts.slot_date) = $1::date
+             AND COALESCE(bd.start_time, b.start_time, ts.start_time) < $3::time
+             AND COALESCE(bd.end_time, b.end_time, ts.end_time) > $2::time`,
+          [date, `${startHour}:00`, `${endHour}:00`],
+        ),
+        query(
+          `SELECT desk_id, user_id, session_id, expires_at
+           FROM public.hourly_desk_locks
+           WHERE expires_at > NOW()
+             AND booking_date = $1::date
+             AND start_time < $3::time
+             AND end_time > $2::time`,
+          [date, `${startHour}:00`, `${endHour}:00`],
+        ).catch(() => ({ rows: [] })),
+      ]);
       for (const r of overlapRes.rows) {
         bookedDeskIds.add(Number(r.desk_id));
+      }
+      for (const lk of locksRes.rows) {
+        const did = Number(lk.desk_id);
+        const isMine =
+          currentUserId !== null &&
+          Number(lk.user_id) === currentUserId &&
+          (!sessionId || lk.session_id === sessionId);
+        const prev = lockMap.get(did);
+        if (!prev || !isMine) {
+          lockMap.set(did, {
+            isLockedByMe: isMine,
+            isLockedByOther: !isMine,
+            expiresAt: lk.expires_at,
+          });
+        }
       }
     }
 
@@ -84,10 +118,16 @@ export async function GET(request) {
           ? Number(categoryPrices[cat])
           : Number(d.hourly_price || 5000);
       if (!desksByFloor.has(fid)) desksByFloor.set(fid, []);
+      const did = Number(d.id);
+      const lockInfo = lockMap.get(did);
+      const isBooked = bookedDeskIds.has(did);
       desksByFloor.get(fid).push({
         ...d,
         hourly_price: masterPrice,
-        isBooked: bookedDeskIds.has(Number(d.id)),
+        isBooked,
+        isLocked: Boolean(!isBooked && lockInfo?.isLockedByOther),
+        isLockedByMe: Boolean(!isBooked && lockInfo?.isLockedByMe),
+        lockExpiresAt: lockInfo?.expiresAt || null,
       });
     }
 

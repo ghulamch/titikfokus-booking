@@ -26,6 +26,7 @@ export function DeskChairVisual({
   label = "",
   selected = false,
   booked = false,
+  locked = false,
   rotation = 0,
 }) {
   const cat = String(category || "INDIVIDUAL_DESK").toUpperCase();
@@ -101,10 +102,10 @@ export function DeskChairVisual({
   }
 
   const base = CAT_PALETTE[cat] || CAT_PALETTE.INDIVIDUAL_DESK;
-  const deskFill = booked ? "#E5E7EB" : selected ? "#DF4A26" : base.fill;
-  const chairFill = booked ? "#D1D5DB" : selected ? "#B83819" : base.chair;
-  const stroke = booked ? "#9CA3AF" : selected ? "#0B0B0C" : base.stroke;
-  const textColor = booked ? "#6B7280" : selected ? "#FFFFFF" : base.text;
+  const deskFill = booked ? "#E5E7EB" : locked ? "#FEF3C7" : selected ? "#DF4A26" : base.fill;
+  const chairFill = booked ? "#D1D5DB" : locked ? "#FDE68A" : selected ? "#B83819" : base.chair;
+  const stroke = booked ? "#9CA3AF" : locked ? "#B45309" : selected ? "#0B0B0C" : base.stroke;
+  const textColor = booked ? "#6B7280" : locked ? "#92400E" : selected ? "#FFFFFF" : base.text;
 
   if (cat === "GROUP_DESK") {
     const grpTextPos =
