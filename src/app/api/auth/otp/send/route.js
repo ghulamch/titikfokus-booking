@@ -243,11 +243,11 @@ export async function POST(request) {
     const user = userRes.rows[0];
 
     const staffRoles = ["ADMIN", "OFFICER", "KASIR"];
-    if (purpose === "pin_change") {
+    if (purpose === "pin_change" || purpose === "password_change") {
       const sessionUser = await getSessionUser(request);
       if (!sessionUser || sessionUser.id !== Number(user.id)) {
         return NextResponse.json(
-          { success: false, error: "Autentikasi diperlukan untuk mengubah PIN." },
+          { success: false, error: "Autentikasi diperlukan untuk mengubah password." },
           { status: 401 }
         );
       }
@@ -260,13 +260,13 @@ export async function POST(request) {
       }
       if (!pin) {
         return NextResponse.json(
-          { success: false, error: "PIN wajib diisi." },
+          { success: false, error: "Password wajib diisi." },
           { status: 400 }
         );
       }
       if (!verifySecret(pin, user.password_hash)) {
         return NextResponse.json(
-          { success: false, error: "PIN yang kamu masukkan salah." },
+          { success: false, error: "Password yang kamu masukkan salah." },
           { status: 401 }
         );
       }
@@ -289,7 +289,7 @@ export async function POST(request) {
         const hasValidPin = pin && verifySecret(pin, user.password_hash);
         if (!hasSession && !hasValidPin) {
           return NextResponse.json(
-            { success: false, error: "Verifikasi PIN atau sesi login diperlukan untuk mengirim ulang OTP." },
+            { success: false, error: "Verifikasi password atau sesi login diperlukan untuk mengirim ulang OTP." },
             { status: 401 }
           );
         }

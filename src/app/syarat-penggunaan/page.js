@@ -23,7 +23,7 @@ export default function TermsPage() {
     },
     {
       title: "3. Akun, Poin & Keamanan",
-      body: `Anda bertanggung jawab menjaga kerahasiaan password/PIN dan kode OTP akun Anda. ${brandName} tidak bertanggung jawab atas penyalahgunaan akun akibat kelalaian pengguna dalam menjaga informasi kredensial.`,
+      body: `Anda bertanggung jawab menjaga kerahasiaan password dan kode OTP akun Anda. ${brandName} tidak bertanggung jawab atas penyalahgunaan akun akibat kelalaian pengguna dalam menjaga informasi kredensial.`,
     },
     {
       title: "4. Tata Tertib Working Space",

@@ -118,9 +118,7 @@ export async function POST(request) {
       return NextResponse.json(
         {
           success: false,
-          error: user.role === "ADMIN" || portal === "admin"
-            ? "Password yang kamu masukkan salah."
-            : "PIN yang kamu masukkan salah.",
+          error: "Password yang kamu masukkan salah.",
         },
         { status: 401 }
       );

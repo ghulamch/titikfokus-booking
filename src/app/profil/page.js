@@ -348,7 +348,7 @@ export default function ProfileHubPage() {
                 <span className="w-8 h-8 rounded-full bg-slate-200/70 flex items-center justify-center text-slate-600">
                   <i className="fi fi-rr-key text-sm leading-none" aria-hidden="true" />
                 </span>
-                <span>{lang === "id" ? "Keamanan akun (Ganti PIN)" : "Account security (Change PIN)"}</span>
+                <span>{lang === "id" ? "Keamanan akun (Ganti Password)" : "Account security (Change Password)"}</span>
               </button>
             </div>
 
@@ -406,7 +406,7 @@ export default function ProfileHubPage() {
                 ←
               </button>
               <h1 className="text-xl font-bold text-slate-900">
-                {lang === "id" ? "Ganti PIN" : "Change PIN"}
+                {lang === "id" ? "Ganti Password" : "Change Password"}
               </h1>
             </div>
 
@@ -415,8 +415,8 @@ export default function ProfileHubPage() {
                 <>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     {lang === "id"
-                      ? `Untuk keamanan akun, kami akan mengirimkan kode OTP 6 digit ke email ${email || "Anda"} sebelum Anda dapat membuat PIN baru.`
-                      : `For account security, we will send a 6-digit OTP code to ${email || "your email"} before you can set a new PIN.`}
+                      ? `Untuk keamanan akun, kami akan mengirimkan kode OTP 6 digit ke email ${email || "Anda"} sebelum Anda dapat membuat password baru.`
+                      : `For account security, we will send a 6-digit OTP code to ${email || "your email"} before you can set a new password.`}
                   </p>
 
                   {!otpSent ? (
@@ -507,34 +507,31 @@ export default function ProfileHubPage() {
                 <>
                   <p className="text-xs font-semibold text-[var(--brand-primary)]">
                     {lang === "id"
-                      ? "OTP terverifikasi! Silakan masukkan PIN baru Anda (6 digit angka)."
-                      : "OTP verified! Please enter your new 6-digit PIN."}
+                      ? "OTP terverifikasi! Silakan masukkan password baru Anda (minimal 6 karakter)."
+                      : "OTP verified! Please enter your new password (min. 6 characters)."}
                   </p>
 
                   <div className="space-y-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        {lang === "id" ? "PIN Baru (6 digit)" : "New PIN (6 digits)"}
+                        {lang === "id" ? "Password Baru (min. 6 karakter)" : "New Password (min. 6 characters)"}
                       </label>
                       <div className="relative">
                         <input
                           type={showNewPin ? "text" : "password"}
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          maxLength={6}
                           value={newPin}
                           onChange={(e) => {
-                            setNewPin(e.target.value.replace(/\D/g, "").slice(0, 6));
+                            setNewPin(e.target.value);
                             if (pinError) setPinError("");
                           }}
-                          placeholder="••••••"
-                          className="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm font-bold tracking-[0.3em] text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+                          placeholder="••••••••"
+                          className="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm font-medium text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowNewPin((v) => !v)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                          aria-label={showNewPin ? "Sembunyikan PIN" : "Lihat PIN"}
+                          aria-label={showNewPin ? "Sembunyikan Password" : "Lihat Password"}
                         >
                           <i className={`fi ${showNewPin ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-sm leading-none`} aria-hidden="true" />
                         </button>
@@ -542,27 +539,24 @@ export default function ProfileHubPage() {
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        {lang === "id" ? "Konfirmasi PIN Baru" : "Confirm New PIN"}
+                        {lang === "id" ? "Konfirmasi Password Baru" : "Confirm New Password"}
                       </label>
                       <div className="relative">
                         <input
                           type={showConfirmPin ? "text" : "password"}
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          maxLength={6}
                           value={confirmPin}
                           onChange={(e) => {
-                            setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 6));
+                            setConfirmPin(e.target.value);
                             if (pinError) setPinError("");
                           }}
-                          placeholder="••••••"
-                          className="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm font-bold tracking-[0.3em] text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+                          placeholder="••••••••"
+                          className="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm font-medium text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowConfirmPin((v) => !v)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                          aria-label={showConfirmPin ? "Sembunyikan PIN" : "Lihat PIN"}
+                          aria-label={showConfirmPin ? "Sembunyikan Password" : "Lihat Password"}
                         >
                           <i className={`fi ${showConfirmPin ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-sm leading-none`} aria-hidden="true" />
                         </button>
@@ -575,10 +569,10 @@ export default function ProfileHubPage() {
 
                   <button
                     type="button"
-                    disabled={pinSaving || newPin.length !== 6 || confirmPin.length !== 6}
+                    disabled={pinSaving || newPin.trim().length < 6 || confirmPin.trim().length < 6}
                     onClick={async () => {
-                      if (newPin !== confirmPin) {
-                        setPinError(lang === "id" ? "Konfirmasi PIN tidak cocok." : "PIN confirmation does not match.");
+                      if (newPin.trim() !== confirmPin.trim()) {
+                        setPinError(lang === "id" ? "Konfirmasi password tidak cocok." : "Password confirmation does not match.");
                         return;
                       }
                       setPinSaving(true);
@@ -588,13 +582,13 @@ export default function ProfileHubPage() {
                         const res = await fetch("/api/auth/pin", {
                           method: "PUT",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ userId, email, newPin }),
+                          body: JSON.stringify({ userId, email, newPassword: newPin.trim() }),
                         });
                         const data = await res.json();
                         if (!data.success) {
-                          setPinError(data.error || "Gagal menyimpan PIN baru.");
+                          setPinError(data.error || "Gagal menyimpan password baru.");
                         } else {
-                          setPinSuccess(lang === "id" ? "PIN berhasil diperbarui!" : "PIN updated successfully!");
+                          setPinSuccess(lang === "id" ? "Password berhasil diperbarui!" : "Password updated successfully!");
                           setTimeout(() => setViewMode("hub"), 1200);
                         }
                       } catch {
@@ -607,7 +601,7 @@ export default function ProfileHubPage() {
                   >
                     {pinSaving
                       ? lang === "id" ? "Menyimpan..." : "Saving..."
-                      : lang === "id" ? "Simpan PIN Baru" : "Save New PIN"}
+                      : lang === "id" ? "Simpan Password Baru" : "Save New Password"}
                   </button>
                 </>
               )}
