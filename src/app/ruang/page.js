@@ -175,9 +175,9 @@ export default function UserBookingDashboardPage() {
           );
 
           const allList = list.flatMap((f) => f.desks || []);
-          const myLockedDesks = allList.filter((d) => d.isLockedByMe && !d.isBooked);
+          const myLockedDesks = allList.filter((d) => d.isLockedByMe && !d.isBooked && !d.isPendingPayment);
           const availSet = new Set(
-            allList.filter((d) => !d.isBooked && !d.isLocked).map((d) => Number(d.id))
+            allList.filter((d) => !d.isBooked && !d.isPendingPayment && !d.isLocked).map((d) => Number(d.id))
           );
 
           if (myLockedDesks.length > 0) {
@@ -313,7 +313,7 @@ export default function UserBookingDashboardPage() {
   }, [floorDesks]);
 
   const toggleDesk = async (desk) => {
-    if (desk.isBooked || desk.isLocked || lockingDeskId === desk.id) return;
+    if (desk.isBooked || desk.isPendingPayment || desk.isLocked || lockingDeskId === desk.id) return;
     if (!currentUser) {
       router.push(localePath("/login?next=/ruang"));
       return;
@@ -575,7 +575,7 @@ export default function UserBookingDashboardPage() {
                 Pilih Lantai:
               </span>
               {floors.map((fl) => {
-                const availCount = (fl.desks || []).filter((d) => !d.isBooked && !d.isLocked && !isFacilityCategory(d.space_category)).length;
+                const availCount = (fl.desks || []).filter((d) => !d.isBooked && !d.isPendingPayment && !d.isLocked && !isFacilityCategory(d.space_category)).length;
                 const pickedCount = (fl.desks || []).filter((d) => selectedDeskIds.includes(Number(d.id))).length;
                 const active = Number(fl.id) === Number(currentFloor?.id);
                 return (
@@ -627,7 +627,7 @@ export default function UserBookingDashboardPage() {
                   <>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                      Dikunci (10m)
+                      Menunggu Bayar / Dikunci
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />
@@ -695,7 +695,8 @@ export default function UserBookingDashboardPage() {
 
                       const meta = CATEGORY_META[occ.space_category] || CATEGORY_META.INDIVIDUAL_DESK;
                       const isSelected = selectedDeskIds.includes(occ.id);
-                      const isUnavailable = Boolean(occ.isBooked || occ.isLocked);
+                      const isHeld = Boolean(occ.isPendingPayment || occ.isLocked);
+                      const isUnavailable = Boolean(occ.isBooked || isHeld);
                       const dimmed =
                         categoryFilter !== "ALL" && occ.space_category !== categoryFilter;
 
@@ -711,13 +712,15 @@ export default function UserBookingDashboardPage() {
                           }}
                           className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${
                             isUnavailable
-                              ? "opacity-60 cursor-not-allowed"
+                              ? "opacity-65 cursor-not-allowed"
                               : isSelected
                                 ? "scale-[1.03] cursor-pointer"
                                 : "hover:scale-[1.03] cursor-pointer"
                           } ${dimmed ? "opacity-30" : ""}`}
                           title={
-                            occ.isLocked
+                            occ.isPendingPayment
+                              ? `${occ.desk_number} menunggu pembayaran (otomatis terbuka dalam <= 5 menit jika belum dibayar)`
+                              : occ.isLocked
                               ? `${occ.desk_number} sedang dikunci sementara (10 menit) oleh pengguna lain`
                               : `${occ.desk_number} · ${meta.label} (${occ.width_cells || 1}x${occ.height_cells || 1}) · ${formatRupiah(occ.hourly_price)}/jam`
                           }
@@ -727,25 +730,29 @@ export default function UserBookingDashboardPage() {
                             label={occ.desk_number}
                             selected={isSelected}
                             booked={occ.isBooked}
-                            locked={occ.isLocked}
+                            locked={isHeld}
                             rotation={occ.rotation || 0}
                           />
                           <span
-                            className={`text-[9px] font-semibold mt-0.5 ${
+                            className={`text-[9px] font-semibold mt-0.5 leading-tight ${
                               occ.isBooked
                                 ? "text-neutral-400"
-                                : occ.isLocked
+                                : occ.isPendingPayment
                                   ? "text-amber-700 font-bold"
-                                  : isSelected
-                                    ? "text-[#C2410C] font-bold"
-                                    : "text-neutral-600"
+                                  : occ.isLocked
+                                    ? "text-amber-700 font-bold"
+                                    : isSelected
+                                      ? "text-[#C2410C] font-bold"
+                                      : "text-neutral-600"
                             }`}
                           >
                             {occ.isBooked
                               ? "Terisi"
-                              : occ.isLocked
-                                ? "Dikunci"
-                                : `${formatRupiah(occ.hourly_price)}/j`}
+                              : occ.isPendingPayment
+                                ? "Menunggu Bayar"
+                                : occ.isLocked
+                                  ? "Dikunci"
+                                  : `${formatRupiah(occ.hourly_price)}/j`}
                           </span>
                         </button>
                       );

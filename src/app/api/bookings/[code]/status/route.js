@@ -76,6 +76,23 @@ export async function GET(request, context) {
       }
     }
 
+    // If still PENDING past local 5-minute payment expiry, mark EXPIRED & release points + desks
+    if (
+      String(booking.status || "").toUpperCase() === "PENDING" &&
+      booking.expires_at &&
+      new Date(booking.expires_at).getTime() <= Date.now()
+    ) {
+      await query(`UPDATE bookings SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'`, [booking.id]);
+      await query(
+        `UPDATE payments SET payment_status = 'EXPIRED' WHERE booking_id = $1 AND payment_status IN ('PENDING', 'UNPAID')`,
+        [booking.id]
+      );
+      await refundBookingPoints(booking.id);
+      await query(`DELETE FROM public.booking_desks WHERE booking_id = $1`, [booking.id]);
+      booking.status = "EXPIRED";
+      booking.payment_status = "EXPIRED";
+    }
+
     // Catch-up: if already PAID/CONFIRMED (e.g. settled via webhook earlier) but invoice never went out, send now
     if (["PAID", "CONFIRMED"].includes(String(booking.status || "").toUpperCase()) && !booking.invoice_sent_at) {
       await sendBookingInvoiceEmail(booking.booking_code).catch(() => {});

@@ -486,10 +486,12 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                       <button
                         key={occ.id}
                         type="button"
-                        disabled={Boolean(occ.isBooked || occ.isLocked)}
+                        disabled={Boolean(occ.isBooked || occ.isPendingPayment || occ.isLocked)}
                         onClick={() => toggleDesk(occ, activeFloor)}
                         title={
-                          occ.isLocked
+                          occ.isPendingPayment
+                            ? `${occ.desk_number} menunggu pembayaran (maks 5 menit)`
+                            : occ.isLocked
                             ? `${occ.desk_number} sedang dikunci sementara (10 menit)`
                             : `${occ.desk_number} • ${isGroup ? "Group Desk" : "Individual Desk"} • ${formatRupiah(occ.hourly_price)}/jam`
                         }
@@ -497,7 +499,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                           gridColumn: `${x + 1} / span ${Number(occ.width_cells) || 1}`,
                           gridRow: `${y + 1} / span ${Number(occ.height_cells) || 1}`,
                         }}
-                        className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${occ.isBooked || occ.isLocked
+                        className={`w-full h-full p-0.5 flex flex-col items-center justify-center text-center transition ${occ.isBooked || occ.isPendingPayment || occ.isLocked
                           ? "opacity-55 cursor-not-allowed"
                           : isSelected
                             ? "scale-[1.03] cursor-pointer"
@@ -509,20 +511,20 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                           label={occ.desk_number}
                           selected={isSelected}
                           booked={occ.isBooked}
-                          locked={occ.isLocked}
+                          locked={Boolean(occ.isPendingPayment || occ.isLocked)}
                           rotation={occ.rotation || 0}
                         />
                         <span
                           className={`text-[9px] font-semibold mt-0.5 ${occ.isBooked
                             ? "text-neutral-400"
-                            : occ.isLocked
+                            : occ.isPendingPayment || occ.isLocked
                               ? "text-amber-700 font-bold"
                               : isSelected
                                 ? "text-[#C2410C] font-bold"
                                 : "text-neutral-600"
                             }`}
                         >
-                          {occ.isBooked ? "Terisi" : occ.isLocked ? "Dikunci" : `${formatRupiah(occ.hourly_price)}/j`}
+                          {occ.isBooked ? "Terisi" : occ.isPendingPayment ? "Menunggu Bayar" : occ.isLocked ? "Dikunci" : `${formatRupiah(occ.hourly_price)}/j`}
                         </span>
                       </button>
                     );

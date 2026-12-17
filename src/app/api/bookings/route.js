@@ -17,7 +17,7 @@ import { BRAND } from "@/lib/brand";
 import { sendBookingInvoiceEmail } from "@/lib/invoice-mailer";
 import { ensurePointsSchema, calculatePointsEarned } from "@/lib/points";
 import { recordAuditLog } from "@/lib/audit";
-import { ensureHourlyLocksSchema, purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
+import { cleanupExpiredPendingBookings, ensureHourlyLocksSchema, purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
 import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 const MAX_DESKS_PER_BOOKING = 8;
@@ -336,6 +336,7 @@ export async function POST(request) {
       }
 
       await ensureHourlyLocksSchema(client);
+      await cleanupExpiredPendingBookings(client);
       await purgeExpiredHourlyLocks(client);
       const hourlySessionId = String(body.sessionId || "").trim();
       const hourlyLockConflict = await client.query(
@@ -449,7 +450,8 @@ export async function POST(request) {
           : calculatePointsEarned(serverTotalAmount);
 
       const randomCode = "STD-" + randomInt(100000, 1000000);
-      let expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      const fiveMinDeadline = new Date(Date.now() + 5 * 60 * 1000);
+      let expiresAt = fiveMinDeadline;
       let initialBookingStatus = "PAID";
       let gatewayData = null;
 
@@ -492,7 +494,9 @@ export async function POST(request) {
         ).toUpperCase();
         if (gatewayData.expired_at) {
           const parsedExp = new Date(gatewayData.expired_at);
-          if (!Number.isNaN(parsedExp.getTime())) expiresAt = parsedExp;
+          if (!Number.isNaN(parsedExp.getTime())) {
+            expiresAt = new Date(Math.min(fiveMinDeadline.getTime(), parsedExp.getTime()));
+          }
         }
       }
 
@@ -1030,7 +1034,8 @@ export async function POST(request) {
 
     // 5. Generate cryptographically random booking code & optionally initiate PayBridge transaction
     const randomCode = "WM-" + randomInt(100000, 1000000);
-    let expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const fiveMinSlotDeadline = new Date(Date.now() + 5 * 60 * 1000);
+    let expiresAt = fiveMinSlotDeadline;
     let initialBookingStatus = "PAID";
     let gatewayData = null;
 
@@ -1076,7 +1081,9 @@ export async function POST(request) {
       ).toUpperCase();
       if (gatewayData.expired_at) {
         const parsedExp = new Date(gatewayData.expired_at);
-        if (!Number.isNaN(parsedExp.getTime())) expiresAt = parsedExp;
+        if (!Number.isNaN(parsedExp.getTime())) {
+          expiresAt = new Date(Math.min(fiveMinSlotDeadline.getTime(), parsedExp.getTime()));
+        }
       }
     }
 

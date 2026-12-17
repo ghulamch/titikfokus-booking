@@ -43,6 +43,9 @@ function PaymentPageContent() {
   const [qrImgStage, setQrImgStage] = useState(0); // 0: qr_data_uri, 1: qr_code_url, 2: generated
   const [copiedVa, setCopiedVa] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   const loadBooking = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
@@ -126,12 +129,19 @@ function PaymentPageContent() {
     return () => clearInterval(timer);
   }, [booking?.booking_code, booking?.status]);
 
-  // Countdown tick every second while PENDING
+  // Countdown tick every second while PENDING & auto-expire check at 00:00
   useEffect(() => {
     if (!booking || booking.status !== "PENDING") return;
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    const tick = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      const rawExp = booking?.payment_expired_at || booking?.expires_at;
+      if (rawExp && now >= new Date(rawExp).getTime()) {
+        handleCheckStatus(true);
+      }
+    }, 1000);
     return () => clearInterval(tick);
-  }, [booking?.booking_code, booking?.status]);
+  }, [booking?.booking_code, booking?.status, booking?.payment_expired_at, booking?.expires_at]);
 
   // Auto-redirect to E-Ticket once PAID
   useEffect(() => {
@@ -483,10 +493,68 @@ function PaymentPageContent() {
                         ? isId ? "Memeriksa Status..." : "Checking Status..."
                         : isId ? "Cek Status Pembayaran" : "Check Payment Status"}
                     </button>
+
+                    {!confirmCancel ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancel(true)}
+                        className="w-full min-h-[42px] rounded border border-rose-300 bg-rose-50 hover:bg-rose-600 hover:text-white py-2 text-xs font-bold uppercase tracking-wider text-rose-700 transition cursor-pointer"
+                      >
+                        {isId ? "Batalkan Pesanan Ini" : "Cancel This Order"}
+                      </button>
+                    ) : (
+                      <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-2 text-left">
+                        <p className="text-[11px] font-semibold text-rose-800">
+                          {isId
+                            ? "Batalkan pembayaran sekarang? Kursi akan langsung dilepaskan dan poin yang terpakai dikembalikan."
+                            : "Cancel payment now? Desks will be released immediately and used points refunded."}
+                        </p>
+                        {cancelError && <p className="text-[11px] font-bold text-rose-700">{cancelError}</p>}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={cancelling}
+                            onClick={async () => {
+                              setCancelling(true);
+                              setCancelError("");
+                              try {
+                                const res = await fetch(`/api/bookings/${encodeURIComponent(booking.booking_code)}/manage`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "CANCEL" }),
+                                });
+                                const json = await res.json();
+                                if (!res.ok || !json?.success) {
+                                  setCancelError(json?.error || "Gagal membatalkan pesanan.");
+                                } else {
+                                  setConfirmCancel(false);
+                                  await loadBooking(false);
+                                }
+                              } catch {
+                                setCancelError("Gagal menghubungi server.");
+                              } finally {
+                                setCancelling(false);
+                              }
+                            }}
+                            className="min-h-[36px] rounded bg-rose-700 hover:bg-rose-800 px-3 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            {cancelling ? "Membatalkan..." : "Ya, Batalkan"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancel(false)}
+                            className="min-h-[36px] rounded border border-neutral-300 bg-white px-3 text-[11px] font-semibold text-neutral-700 cursor-pointer"
+                          >
+                            Kembali
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-neutral-600">
                       {isId
-                        ? "Status diperbarui otomatis setiap beberapa detik setelah pembayaran berhasil."
-                        : "Status refreshes automatically every few seconds once payment completes."}
+                        ? "Masa aktif QRIS & pembayaran adalah 5 menit. Jika pembayaran gagal atau melewati batas waktu, pesanan otomatis berakhir, poin dikembalikan, dan kursi terbuka lagi."
+                        : "QRIS payment window is 5 minutes. If payment fails or expires, the order is cancelled, points refunded, and desks released."}
                     </p>
                   </div>
                 </>

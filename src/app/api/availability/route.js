@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { initDatabase } from "@/lib/init-db";
 import { getSessionUser } from "@/lib/session";
-import { purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
+import { cleanupExpiredPendingBookings, purgeExpiredHourlyLocks } from "@/lib/hourly-locks";
 import { VENUE_PROFILE, getCategoryPricesMap } from "@/config/venue";
 
 export async function GET(request) {
@@ -20,6 +20,7 @@ export async function GET(request) {
     const sessionUser = await getSessionUser(request).catch(() => null);
     const currentUserId = sessionUser?.id ? Number(sessionUser.id) : null;
 
+    await cleanupExpiredPendingBookings().catch(() => {});
     await purgeExpiredHourlyLocks().catch(() => {});
 
     const categoryPrices = await getCategoryPricesMap(query);
@@ -49,6 +50,7 @@ export async function GET(request) {
     );
 
     const bookedDeskIds = new Set();
+    const pendingDeskIds = new Set();
     const lockMap = new Map();
     if (
       /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -58,12 +60,12 @@ export async function GET(request) {
     ) {
       const [overlapRes, locksRes] = await Promise.all([
         query(
-          `SELECT DISTINCT bd.desk_id
+          `SELECT DISTINCT bd.desk_id, b.status
            FROM public.booking_desks bd
            JOIN public.bookings b ON b.id = bd.booking_id
            LEFT JOIN public.time_slots ts ON ts.id = bd.slot_id
            WHERE b.status NOT IN ('CANCELLED', 'EXPIRED', 'FAILED')
-             AND (b.status = 'PAID' OR b.expires_at > NOW())
+             AND (b.status IN ('PAID', 'CONFIRMED') OR b.expires_at > NOW())
              AND COALESCE(bd.booking_date, b.booking_date, ts.slot_date) = $1::date
              AND COALESCE(bd.start_time, b.start_time, ts.start_time) < $3::time
              AND COALESCE(bd.end_time, b.end_time, ts.end_time) > $2::time`,
@@ -80,7 +82,13 @@ export async function GET(request) {
         ).catch(() => ({ rows: [] })),
       ]);
       for (const r of overlapRes.rows) {
-        bookedDeskIds.add(Number(r.desk_id));
+        const did = Number(r.desk_id);
+        const st = String(r.status || "").toUpperCase();
+        if (st === "PAID" || st === "CONFIRMED") {
+          bookedDeskIds.add(did);
+        } else {
+          pendingDeskIds.add(did);
+        }
       }
       for (const lk of locksRes.rows) {
         const did = Number(lk.desk_id);
@@ -121,12 +129,14 @@ export async function GET(request) {
       const did = Number(d.id);
       const lockInfo = lockMap.get(did);
       const isBooked = bookedDeskIds.has(did);
+      const isPendingPayment = !isBooked && pendingDeskIds.has(did);
       desksByFloor.get(fid).push({
         ...d,
         hourly_price: masterPrice,
         isBooked,
-        isLocked: Boolean(!isBooked && lockInfo?.isLockedByOther),
-        isLockedByMe: Boolean(!isBooked && lockInfo?.isLockedByMe),
+        isPendingPayment,
+        isLocked: Boolean(!isBooked && !isPendingPayment && lockInfo?.isLockedByOther),
+        isLockedByMe: Boolean(!isBooked && !isPendingPayment && lockInfo?.isLockedByMe),
         lockExpiresAt: lockInfo?.expiresAt || null,
       });
     }
