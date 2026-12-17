@@ -216,6 +216,7 @@ export async function GET(request) {
       query(`
         SELECT
           TO_CHAR(b.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS date_str,
+          COUNT(DISTINCT b.id)::int AS orders,
           COALESCE(SUM(sc.cnt), 0)::int AS tickets,
           COALESCE(SUM(b.total_amount), 0)::float AS revenue
         FROM public.bookings b
@@ -282,6 +283,77 @@ export async function GET(request) {
     const availableStockToday = Math.max(0, (sStats.today_open_capacity || 0) - (sStats.today_booked_desks || 0));
 
     const pricingSettings = await getPricingSettings();
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.booking_feedbacks (
+        id SERIAL PRIMARY KEY,
+        booking_id INTEGER NOT NULL UNIQUE REFERENCES public.bookings(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        comment TEXT DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    const [peakHoursRes, shiftTodayRes, feedbackStatsRes, recentFeedbacksRes] = await Promise.all([
+      query(`
+        SELECT
+          EXTRACT(HOUR FROM COALESCE(bd.start_time, b.start_time, ts.start_time))::int AS start_hour,
+          COALESCE(b.duration_hours, 1)::int AS duration_hours
+        FROM public.booking_desks bd
+        JOIN public.bookings b ON b.id = bd.booking_id
+        LEFT JOIN public.time_slots ts ON ts.id = b.slot_id
+        WHERE b.status IN ('PAID', 'CONFIRMED')
+          AND COALESCE(bd.booking_date, b.booking_date, ts.slot_date, DATE(b.created_at)) >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '30 days'
+      `),
+      query(`
+        SELECT
+          COALESCE(SUM(COALESCE(p.amount_paid, b.total_amount)) FILTER (WHERE UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%CASH%' OR UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%TUNAI%' OR UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%KASIR%'), 0)::bigint AS cash_today,
+          COALESCE(SUM(COALESCE(p.amount_paid, b.total_amount)) FILTER (WHERE NOT (UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%CASH%' OR UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%TUNAI%' OR UPPER(COALESCE(p.payment_method, 'CASH')) LIKE '%KASIR%')), 0)::bigint AS non_cash_today,
+          COUNT(DISTINCT b.id)::int AS tx_count_today
+        FROM public.bookings b
+        LEFT JOIN public.payments p ON p.booking_id = b.id
+        WHERE b.status IN ('PAID', 'CONFIRMED')
+          AND DATE(COALESCE(p.paid_at, b.created_at) AT TIME ZONE 'Asia/Jakarta') = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+      `),
+      query(`
+        SELECT
+          COALESCE(ROUND(AVG(rating), 2), 0)::float AS avg_rating,
+          COUNT(*)::int AS total_count
+        FROM public.booking_feedbacks
+      `),
+      query(`
+        SELECT
+          bf.id,
+          bf.rating,
+          bf.comment,
+          bf.created_at,
+          b.booking_code,
+          COALESCE(u.name, 'Member') AS user_name
+        FROM public.booking_feedbacks bf
+        JOIN public.bookings b ON b.id = bf.booking_id
+        LEFT JOIN public.users u ON u.id = bf.user_id
+        ORDER BY bf.updated_at DESC
+        LIMIT 6
+      `),
+    ]);
+
+    const peakHourBuckets = {};
+    for (let h = 8; h <= 22; h += 1) {
+      peakHourBuckets[h] = { hour: `${String(h).padStart(2, "0")}:00`, count: 0 };
+    }
+    peakHoursRes.rows.forEach((row) => {
+      const sh = Number(row.start_hour ?? 9);
+      const dur = Math.max(1, Math.min(15, Number(row.duration_hours || 1)));
+      for (let off = 0; off < dur; off += 1) {
+        if (peakHourBuckets[sh + off]) peakHourBuckets[sh + off].count += 1;
+      }
+    });
+    const peakHours = Object.values(peakHourBuckets);
+    const shiftSummaryToday = shiftTodayRes.rows[0] || { cash_today: 0, non_cash_today: 0, tx_count_today: 0 };
+    const feedbackStats = feedbackStatsRes.rows[0] || { avg_rating: 0, total_count: 0 };
+
     const enrichedSlots = slotsRes.rows.map((sl) => {
       const effective = computeEffectiveTicketPrice({
         basePrice: sl.space_base_price,
@@ -347,6 +419,13 @@ export async function GET(request) {
         rooms: roomsRes.rows,
         slots: enrichedSlots,
         recentBookings: bookingsRes.rows,
+        peakHours,
+        shiftSummaryToday,
+        feedbackSummary: {
+          avgRating: Number(feedbackStats.avg_rating || 0),
+          feedbackCount: Number(feedbackStats.total_count || 0),
+          recentFeedbacks: recentFeedbacksRes.rows,
+        },
       },
     });
   } catch (error) {

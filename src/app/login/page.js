@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { HorizonBands } from "@/components/HorizonBands";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 
@@ -154,23 +155,26 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] flex flex-col selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="w-full border-b border-stone-200/80 px-4 sm:px-8 lg:px-12 py-4 flex items-center justify-between">
-        <Link href={localePath("/")} className="flex items-center">
-          <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-8 sm:h-9 w-auto" />
-        </Link>
-        <Link href={localePath("/")} className="text-sm font-semibold text-stone-600 hover:text-[#141414] transition">
-          ← {isId ? "Kembali ke Beranda" : "Back to Home"}
-        </Link>
+    <div className="min-h-screen bg-white text-[#111111] flex flex-col">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12 py-3.5 flex items-center justify-between">
+          <Link href={localePath("/")} className="flex items-center min-h-[44px]">
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_selasar.png"} alt={brandDisplay} width={132} height={36} className="h-8 sm:h-9 w-auto" />
+          </Link>
+          <Link href={localePath("/")} className="inline-flex items-center min-h-[44px] text-xs font-bold uppercase tracking-wider text-neutral-600 hover:text-[#111111] transition">
+            {isId ? "Kembali ke Beranda" : "Back to Home"}
+          </Link>
+        </div>
+        <HorizonBands thin />
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
+      <main className="flex-1 flex items-center justify-center px-4 py-12 bg-[#FAFAFA]">
         <div className="w-full max-w-md space-y-7">
           <div className="space-y-2 text-center">
-            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em] text-[#141414]">
+            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
               {isId ? `Masuk ke ${brandDisplay}` : `Sign in to ${brandDisplay}`}
             </h1>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-neutral-600">
               {isId
                 ? "Masuk dengan email dan password."
                 : "Sign in with your email and password."}
@@ -179,16 +183,16 @@ export default function LoginPage() {
 
           <form
             onSubmit={handleSubmit}
-            className="rounded-xl bg-white border border-stone-200 p-6 sm:p-8 space-y-5"
+            className="rounded-xl bg-white border border-dashed border-neutral-300 p-6 sm:p-8 space-y-5"
           >
             {errorMsg && (
-              <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-700">
+              <div role="alert" className="rounded bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-800">
                 {errorMsg}
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="login-email" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="login-email" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 Email
               </label>
               <input
@@ -199,16 +203,16 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={isId ? "nama@email.com" : "name@email.com"}
-                className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-3 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="login-password" className="block text-sm font-bold text-[#141414]">
+                <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                   Password
                 </label>
-                <Link href={localePath("/lupa-password")} className="text-xs font-semibold text-[#D94E32] hover:underline">
+                <Link href={localePath("/lupa-password")} className="text-xs font-bold text-[#C2410C] hover:underline">
                   {isId ? "Lupa password?" : "Forgot password?"}
                 </Link>
               </div>
@@ -221,13 +225,13 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isId ? "Masukkan password Anda" : "Enter your password"}
-                  className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-3 pr-12 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                  className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 pr-12 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((p) => !p)}
                   aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#141414] p-1 transition"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-[#111111] p-1.5 transition"
                 >
                   {showPassword ? (
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
@@ -249,22 +253,22 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-full bg-[#D94E32] py-3.5 text-sm font-bold text-white hover:bg-[#c44228] transition disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[46px] rounded bg-[#0B0B0C] py-3 text-xs font-bold uppercase tracking-[0.09em] text-white hover:bg-[#27272A] transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? "Memproses..." : "Masuk"}
             </button>
 
             <div className="relative flex items-center py-1">
-              <div className="grow border-t border-stone-200" />
-              <span className="shrink mx-3 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              <div className="grow border-t border-neutral-200" />
+              <span className="shrink mx-3 text-[11px] font-bold uppercase tracking-wider text-neutral-500">
                 atau
               </span>
-              <div className="grow border-t border-stone-200" />
+              <div className="grow border-t border-neutral-200" />
             </div>
 
             <a
               href={googleNextPath ? `/api/auth/google?next=${encodeURIComponent(googleNextPath)}` : "/api/auth/google"}
-              className="w-full rounded-full border border-stone-300 bg-white py-3 px-4 text-sm font-bold text-[#141414] hover:bg-stone-50 transition flex items-center justify-center gap-2.5"
+              className="w-full min-h-[46px] rounded border border-neutral-300 bg-white py-3 px-4 text-sm font-bold text-[#111111] hover:border-[#111111] transition flex items-center justify-center gap-2.5"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
@@ -275,9 +279,9 @@ export default function LoginPage() {
               <span>Masuk dengan Google</span>
             </a>
 
-            <div className="pt-2 border-t border-stone-100 text-center text-sm text-stone-600">
+            <div className="pt-2 border-t border-neutral-100 text-center text-sm text-neutral-600">
               {isId ? "Belum punya akun?" : "Don't have an account?"}{" "}
-              <Link href={localePath("/register")} className="font-bold text-[#D94E32] hover:underline">
+              <Link href={localePath("/register")} className="font-bold text-[#C2410C] hover:underline">
                 {isId ? "Daftar sekarang" : "Create account"}
               </Link>
             </div>

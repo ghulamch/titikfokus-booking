@@ -1,8 +1,8 @@
 import brandConfig from "@/config/brand.json";
 
 export const BRAND = brandConfig;
-export const ACCENT_COLOR = brandConfig.accentColor || "#B87355";
-export const PRIMARY_TEAL = brandConfig.primaryTeal || "#0B1F44";
+export const ACCENT_COLOR = brandConfig.accentColor || "#DF4A26";
+export const PRIMARY_TEAL = brandConfig.primaryTeal || "#0B0B0C";
 export const BRAND_SLUG =
   String(brandConfig.brandName || "cinemora")
     .toLowerCase()
@@ -104,8 +104,8 @@ function buildShadeScale(prefix, baseHex) {
 }
 
 export function computeBrandCssVars(cfg = brandConfig) {
-  const accent = parseHex(cfg?.accentColor, "#B87355");
-  const primary = parseHex(cfg?.primaryTeal, "#0B1F44");
+  const accent = parseHex(cfg?.accentColor, "#DF4A26");
+  const primary = parseHex(cfg?.primaryTeal, "#0B0B0C");
   const isVeryDarkPrimary = getLuminance(primary) < 0.08;
 
   return {

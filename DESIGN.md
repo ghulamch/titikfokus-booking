@@ -4,34 +4,28 @@
 
 ## Visual World
 
-Cinépolos Identity: Clean, bright mobile-first cinema ticketing portal parodied from Cinépolis. Features the sleek "Cinépolos" brand lettering, vibrant teal primary accents, pill-shaped search, and feature buttons (Bioskop, Film, c.snack, Sewa Studio).
+TitikFokus Editorial Horizon (Landing Page): Estetika arsitektural kontras tinggi dengan permukaan putih bersih (`#FFFFFF`), blok showcase hitam obsidian (`#060608`), dan pita horizon empat warna hangat bertingkat (`#F6B93B`, `#E87A24`, `#DF4A26`, `#9C231B`) yang menyatukan ilustrasi isometrik denah dua lantai.
 
 ## Colors
 
-- **Ground (Canvas):** `#F8FAFC` (Slate 50) and `#FFFFFF` (Pure White)
-- **Top Ambient Glow:** Soft linear gradient from `#E2E8F0/50` through `#F1F5F9/20` to transparent
-- **Cinépolos Gold/Amber:** `#C59B27` / `#B45309` / `#D97706` ("See All" pill & rank badges)
-- **Primary Teal:** `#009688` / `#0D9488` / `#0F766E` (Cinépolos accent, "Buat akun" pill, active seats)
-- **Soft Category Circles:**
-  - Bioskop: `#FEF3C7` (Soft Yellow) with Amber-700 icon
-  - Film: `#E0F2FE` (Soft Cyan) with Sky-700 icon
-  - c.snack: `#FFE4E6` (Soft Rose) with Popcorn icon
-  - Sewa Studio: `#CCFBF1` (Soft Mint) with Recliner Armchair icon
-- **Text Primary:** `#0F172A` / `#1E293B` (Deep Slate, WCAG AAA contrast)
-- **Text Secondary:** `#64748B` / `#475569` (Muted Slate 500/600)
-- **Borders & Dividers:** `#E2E8F0` (Slate 200)
+- **Primary Light Surface:** `#FFFFFF` (White) dan `#FAFAFA` (Section alternate)
+- **Primary Dark Surface:** `#060608` (Deep Obsidian Showcase Band)
+- **Horizon Ribbon Accent Ramp:** `#F6B93B` (Amber), `#E87A24` (Warm Orange), `#DF4A26` (Coral Crimson), `#9C231B` (Deep Brick)
+- **Primary Interactive CTA:** `#0B0B0C` dengan teks `#FFFFFF` (rasio kontras 19.67:1)
+- **Text Primary (Light):** `#111111` (18.88:1)
+- **Text Secondary (Light):** `#525252` / `#4B5563` (>= 7.5:1)
+- **Text on Dark:** `#FFFFFF` (20.24:1) dan `#D4D4D8` (13.70:1), sorotan `#F59E0B` (9.43:1)
+- **Borders & Dividers:** `#E5E5E5` (`border-neutral-200`)
 
 ## Typography
 
-- **Brand Logo:** `Cinépolos` in bold sans with accented `é` and teal brandmark
-- **Headings & Body:** `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
-- **Pill Badges:** Bold uppercase and title-case rounded-full chips
+- **Display Headings:** `Playfair Display`, serif (bobot 600, tracking rapat `-0.03em`)
+- **Body & Controls:** `Plus Jakarta Sans`, sans-serif dengan `tabular-nums` untuk harga Rupiah & jam operasional
+- **Nav & CTA Labels:** Uppercase compact tracking (`0.08em`-`0.12em`), bold
 
 ## Key Surfaces & Components
 
-- **Header Bar:** Cinépolos logo left + City selection pill (`JABODETABEK ▼`), Promo, Login, and teal "Buat akun" pill button right.
-- **Hero & Search:** Centered "Nonton Polos, Sensasi Seru" headline, pill-shaped search input (`Cari film atau bioskop`), and 4 icon buttons.
-- **Section "Lagi tayang":** 4-column poster grid with circular rank numbers (`1`, `2`, `3`, `4`) in the top-right corner, and golden "See All >" button.
-- **Section "Advance ticket sales":** Teal "Advance ticket sales" top badge, with "Lihat semua >" pill.
-- **Section "c.snack":** Concession snacks ordering (Popcorn Caramel Polos, Seaweed, Cinépolos Iced Coffee).
-- **Interactive Booking:** Live seat map, price calculator in IDR, and instant turnstile QR Code E-Ticket.
+- **Top Header:** Sticky `#FFFFFF` dengan logo brand dinamis (`liveBrand.logoUrl`), link navigasi nyata ke section/halaman, kontrol akun/login, tombol hitam `Booking Meja`, dan drawer mobile yang dapat ditutup via `Escape`.
+- **Hero & Horizon Band:** Tata letak split asimetris (serif H1 + dua aksi nyata di kiri, ilustrasi SVG isometrik denah Lantai 1 & 2 di kanan) turun ke 4 pita warna hangat menuju band hitam `#060608` berisi ringkasan operasional nyata Studyholic Tuban.
+- **Model Section:** Split terbalik dengan diagram 3-node alur reservasi (`10m Lock`, `10% Poin`) di kiri dan penjelasan alur booking di kanan, diakhiri pita horizon kedua.
+- **Pilihan Tempat, Fasilitas, Poin, FAQ & Footer:** Variasi ritme terstruktur dengan status loading/error/empty pada data ruang dan akordion FAQ yang ramah keyboard.

@@ -3,9 +3,9 @@ import path from "path";
 import ExcelJS from "exceljs";
 
 const DEFAULT_BRAND = {
-  brandName: "Cinémora",
-  accentColor: "#B87355",
-  primaryTeal: "#0B1F44",
+  brandName: "Selasar",
+  accentColor: "#DF4A26",
+  primaryTeal: "#0B0B0C",
 };
 
 const BRAND_PATH = path.join(process.cwd(), "src", "config", "brand.json");
@@ -57,6 +57,13 @@ function buildTheme(brand) {
 }
 
 const STATUS_STYLES = {
+  CONFIRMED: { fill: "FFECFDF5", font: "FF065F46", label: "TERKONFIRMASI" },
+  CHECKED_IN: { fill: "FFECFDF5", font: "FF065F46", label: "SUDAH CHECK-IN" },
+  NO_SHOW: { fill: "FFFFF1F2", font: "FF9F1239", label: "NO-SHOW" },
+  ACTIVE: { fill: "FFECFDF5", font: "FF065F46", label: "AKTIF" },
+  AKTIF: { fill: "FFECFDF5", font: "FF065F46", label: "AKTIF" },
+  INACTIVE: { fill: "FFFFF1F2", font: "FF9F1239", label: "NONAKTIF" },
+  NONAKTIF: { fill: "FFFFF1F2", font: "FF9F1239", label: "NONAKTIF" },
   PAID: { fill: "FFECFDF5", font: "FF065F46", label: "LUNAS" },
   LUNAS: { fill: "FFECFDF5", font: "FF065F46", label: "LUNAS" },
   OPEN: { fill: "FFECFDF5", font: "FF065F46", label: "OPEN" },
@@ -114,6 +121,9 @@ function formatPrintedAt() {
 
 function estimateDisplayLength(val, col) {
   if (val === null || val === undefined) return 1;
+  if (typeof val === "object" && typeof val.formula === "string") {
+    return col.numFmt?.includes("Rp") ? 18 : 12;
+  }
   if (typeof val === "number") {
     const formatted = col.numFmt?.includes("Rp")
       ? `Rp ${Math.round(val).toLocaleString("id-ID")}`
@@ -124,11 +134,15 @@ function estimateDisplayLength(val, col) {
 }
 
 function computeAutoWidths(columns, rows) {
+  const colLetHelper = (key) => {
+    const idx = columns.findIndex((c) => c.key === key);
+    return idx >= 0 ? getColLetter(2 + idx) : "B";
+  };
   return columns.map((col) => {
     const headerLen = String(col.header || "").length + 5; // reserve space for AutoFilter arrow
     let maxDataLen = 0;
     for (let i = 0; i < rows.length; i += 1) {
-      const raw = typeof col.value === "function" ? col.value(rows[i], i) : rows[i][col.key];
+      const raw = typeof col.value === "function" ? col.value(rows[i], i, 10 + i, colLetHelper) : rows[i][col.key];
       let display = raw;
       if (col.statusBadge) {
         const key = String(raw || "").trim().toUpperCase();
@@ -350,8 +364,16 @@ function buildStyledSheet(
 
     columns.forEach((col, cIdx) => {
       const cell = row.getCell(startCol + cIdx);
-      const rawVal = typeof col.value === "function" ? col.value(rowObj, rIdx) : rowObj[col.key];
-      const val = sanitizeCell(rawVal);
+      const rawVal =
+        typeof col.value === "function"
+          ? col.value(rowObj, rIdx, currentRowIdx, (key) => {
+              const idx = columns.findIndex((c) => c.key === key);
+              return idx >= 0 ? getColLetter(startCol + idx) : startLet;
+            })
+          : rowObj[col.key];
+      const isFormulaObj =
+        rawVal && typeof rawVal === "object" && !Array.isArray(rawVal) && typeof rawVal.formula === "string";
+      const val = isFormulaObj ? rawVal : sanitizeCell(rawVal);
 
       if (col.statusBadge) {
         const key = String(val || "").trim().toUpperCase();
@@ -370,7 +392,7 @@ function buildStyledSheet(
         };
         cell.alignment = { vertical: "middle", horizontal: "center" };
       } else {
-        cell.value = val ?? "-";
+        cell.value = isFormulaObj ? { formula: rawVal.formula } : val ?? "-";
         cell.font = {
           name: FONT_FAMILY,
           size: 9.5,
@@ -425,6 +447,8 @@ function buildStyledSheet(
         cell.value = footerCells.__label;
       } else if (cIdx > 0 && cIdx < footerLabelSpan && footerCells.__label) {
         // merged into start cell
+      } else if (spec && typeof spec.formula === "string") {
+        cell.value = { formula: spec.formula };
       } else {
         cell.value = spec && spec.value !== undefined ? spec.value : "";
       }
@@ -440,7 +464,7 @@ function buildStyledSheet(
         horizontal: cIdx === 0 && footerCells.__label ? "left" : spec?.align || col.align || "left",
         indent: (cIdx === 0 && footerCells.__label ? "left" : spec?.align || col.align || "left") === "left" ? 1 : 0,
       };
-      if (spec?.numFmt || (spec?.value !== undefined && col.numFmt)) {
+      if (spec?.numFmt || ((spec?.value !== undefined || spec?.formula !== undefined) && col.numFmt)) {
         cell.numFmt = spec?.numFmt || col.numFmt;
       }
       cell.border = {
@@ -858,6 +882,546 @@ export async function buildExcelBuffer(type, rows = [], options = {}) {
         },
       ],
       rows,
+    });
+  } else if (type === "executive_monthly") {
+    const data = Array.isArray(rows) ? {} : rows || {};
+    const {
+      periodLabel = options.dateRange || "Semua Periode",
+      exportedBy = options.exportedBy || "Admin",
+      summaryStatusRows = [],
+      floorCategoryRows = [],
+      paymentRows = [],
+      transactions = [],
+      deskOccupancyRows = [],
+      kpis = {},
+    } = data;
+
+    // Sheet 1: Ringkasan Eksekutif
+    buildStyledSheet(wb, theme, {
+      sheetName: "Ringkasan Eksekutif",
+      reportTitle: "Laporan Eksekutif Operasional & Omzet",
+      subtitle: "Ringkasan Kinerja Order, Status Pembayaran, Biaya Layanan, dan Pendapatan Bersih",
+      filterSummary: `Periode: ${periodLabel}  |  Formula Excel aktif (=SUM, =AVERAGE)`,
+      exportedBy,
+      kpis: [
+        { label: "Total Order", value: Number(kpis.totalOrders || 0), numFmt: "#,##0" },
+        { label: "Order Lunas", value: Number(kpis.paidOrders || 0), numFmt: "#,##0" },
+        { label: "Rata-rata Order", value: Number(kpis.avgOrderValue || 0), numFmt: '"Rp "#,##0' },
+        { label: "Total Poin Dipakai", value: Number(kpis.totalPointsUsed || 0), numFmt: "#,##0" },
+        { label: "Omzet Bersih Lunas", value: Number(kpis.netRevenue || 0), numFmt: '"Rp "#,##0', accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "status", header: "Status Transaksi", width: 22, statusBadge: true },
+        { key: "order_count", header: "Jumlah Order", width: 16, align: "right", numFmt: "#,##0", value: (r) => Number(r.order_count || 0) },
+        { key: "total_hours", header: "Total Jam Sewa", width: 16, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_hours || 0) },
+        { key: "gross_amount", header: "Omzet Bruto (Rp)", width: 22, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.gross_amount || 0) },
+        { key: "channel_fee", header: "Biaya Layanan (Rp)", width: 20, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_amount",
+          header: "Omzet Bersih (Rp)",
+          width: 22,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("gross_amount")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+      ],
+      rows: summaryStatusRows,
+      footerLabelSpan: 2,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL KESELURUHAN (=SUM)",
+        order_count: { formula: `SUM(${colLetterForKey("order_count")}${firstDataRowIdx}:${colLetterForKey("order_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_hours: { formula: `SUM(${colLetterForKey("total_hours")}${firstDataRowIdx}:${colLetterForKey("total_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        gross_amount: { formula: `SUM(${colLetterForKey("gross_amount")}${firstDataRowIdx}:${colLetterForKey("gross_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_amount: { formula: `SUM(${colLetterForKey("net_amount")}${firstDataRowIdx}:${colLetterForKey("net_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+
+    // Sheet 2: Per Lantai & Kategori
+    buildStyledSheet(wb, theme, {
+      sheetName: "Lantai & Kategori",
+      reportTitle: "Rekap Performa Per Lantai & Kategori Ruang",
+      subtitle: "Distribusi Jam Sewa dan Kontribusi Pendapatan Setiap Zona Kerja",
+      filterSummary: `Periode: ${periodLabel}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "floor_name", header: "Lantai / Area", width: 22, bold: true },
+        { key: "space_category", header: "Kategori Ruang", width: 22 },
+        { key: "paid_orders", header: "Order Lunas", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.paid_orders || 0) },
+        { key: "total_hours", header: "Total Jam", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_hours || 0) },
+        { key: "gross_revenue", header: "Omzet Bruto (Rp)", width: 22, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.gross_revenue || 0) },
+        { key: "channel_fee", header: "Biaya Channel (Rp)", width: 20, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_revenue",
+          header: "Pendapatan Bersih (Rp)",
+          width: 22,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("gross_revenue")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+      ],
+      rows: floorCategoryRows,
+      footerLabelSpan: 3,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL LANTAI & KATEGORI",
+        paid_orders: { formula: `SUM(${colLetterForKey("paid_orders")}${firstDataRowIdx}:${colLetterForKey("paid_orders")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_hours: { formula: `SUM(${colLetterForKey("total_hours")}${firstDataRowIdx}:${colLetterForKey("total_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        gross_revenue: { formula: `SUM(${colLetterForKey("gross_revenue")}${firstDataRowIdx}:${colLetterForKey("gross_revenue")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_revenue: { formula: `SUM(${colLetterForKey("net_revenue")}${firstDataRowIdx}:${colLetterForKey("net_revenue")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+
+    // Sheet 3: Metode Pembayaran
+    buildStyledSheet(wb, theme, {
+      sheetName: "Metode Pembayaran",
+      reportTitle: "Rekap Pembayaran & Rekonsiliasi Channel",
+      subtitle: "Breakdown Pembayaran Tunai Kasir, QRIS, dan Virtual Account",
+      filterSummary: `Periode: ${periodLabel}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "payment_method", header: "Metode Pembayaran", width: 24, bold: true },
+        { key: "tx_count", header: "Jumlah Transaksi", width: 18, align: "right", numFmt: "#,##0", value: (r) => Number(r.tx_count || 0) },
+        { key: "gross_paid", header: "Total Bayar Bruto (Rp)", width: 22, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.gross_paid || 0) },
+        { key: "channel_fee", header: "Biaya Channel (Rp)", width: 20, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_settled",
+          header: "Dana Bersih Diterima (Rp)",
+          width: 24,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("gross_paid")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+      ],
+      rows: paymentRows,
+      footerLabelSpan: 2,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL REKONSILIASI",
+        tx_count: { formula: `SUM(${colLetterForKey("tx_count")}${firstDataRowIdx}:${colLetterForKey("tx_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        gross_paid: { formula: `SUM(${colLetterForKey("gross_paid")}${firstDataRowIdx}:${colLetterForKey("gross_paid")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_settled: { formula: `SUM(${colLetterForKey("net_settled")}${firstDataRowIdx}:${colLetterForKey("net_settled")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+
+    // Sheet 4: Detail Transaksi
+    buildStyledSheet(wb, theme, {
+      sheetName: "Detail Transaksi",
+      reportTitle: "Rincian Transaksi Booking Periode Aktif",
+      subtitle: "Daftar Lengkap Order Beserta Durasi, Metode Bayar, dan Nilai Bersih",
+      filterSummary: `Periode: ${periodLabel}  |  Total Baris: ${transactions.length}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "booking_code", header: "Kode Booking", width: 17, align: "center", bold: true },
+        { key: "booking_date", header: "Tanggal Sewa", width: 15, align: "center" },
+        { key: "time_range", header: "Jam Sesi", width: 16, align: "center" },
+        { key: "customer_name", header: "Pelanggan", width: 22 },
+        { key: "floor_name", header: "Lantai", width: 16 },
+        { key: "desks_label", header: "Meja / Kursi", width: 18, align: "center" },
+        { key: "duration_hours", header: "Durasi (Jam)", width: 13, align: "right", numFmt: "#,##0", value: (r) => Number(r.duration_hours || 1) },
+        { key: "payment_method", header: "Metode", width: 14, align: "center" },
+        { key: "total_amount", header: "Total Bayar (Rp)", width: 19, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.total_amount || 0) },
+        { key: "channel_fee", header: "Biaya Channel", width: 16, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_amount",
+          header: "Bersih (Rp)",
+          width: 19,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("total_amount")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+        { key: "status", header: "Status", width: 16, statusBadge: true },
+      ],
+      rows: transactions,
+      footerLabelSpan: 7,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL DETAIL TRANSAKSI",
+        duration_hours: { formula: `SUM(${colLetterForKey("duration_hours")}${firstDataRowIdx}:${colLetterForKey("duration_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_amount: { formula: `SUM(${colLetterForKey("total_amount")}${firstDataRowIdx}:${colLetterForKey("total_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_amount: { formula: `SUM(${colLetterForKey("net_amount")}${firstDataRowIdx}:${colLetterForKey("net_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+
+    // Sheet 5: Okupansi Meja
+    buildStyledSheet(wb, theme, {
+      sheetName: "Okupansi Meja",
+      reportTitle: "Okupansi & Produktivitas Meja",
+      subtitle: "Peringkat Meja Berdasarkan Jam Terpakai dan Realisasi Pendapatan",
+      filterSummary: `Periode: ${periodLabel}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "desk_number", header: "Kode Meja", width: 14, align: "center", bold: true },
+        { key: "floor_name", header: "Lantai", width: 18 },
+        { key: "space_category", header: "Kategori Ruang", width: 20 },
+        { key: "hourly_price", header: "Tarif/Jam (Rp)", width: 18, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.hourly_price || 0) },
+        { key: "total_sessions", header: "Total Sesi", width: 13, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_sessions || 0) },
+        { key: "total_hours", header: "Jam Terpakai", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_hours || 0) },
+        { key: "total_revenue", header: "Pendapatan Meja (Rp)", width: 22, align: "right", bold: true, numFmt: '"Rp "#,##0', value: (r) => Number(r.total_revenue || 0) },
+        { key: "occupancy_pct", header: "Okupansi (%)", width: 15, align: "right", numFmt: "0.0\"%\"", value: (r) => Number(r.occupancy_pct || 0) },
+      ],
+      rows: deskOccupancyRows,
+      footerLabelSpan: 4,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL & RATA-RATA OKUPANSI",
+        hourly_price: { formula: `AVERAGE(${colLetterForKey("hourly_price")}${firstDataRowIdx}:${colLetterForKey("hourly_price")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        total_sessions: { formula: `SUM(${colLetterForKey("total_sessions")}${firstDataRowIdx}:${colLetterForKey("total_sessions")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_hours: { formula: `SUM(${colLetterForKey("total_hours")}${firstDataRowIdx}:${colLetterForKey("total_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_revenue: { formula: `SUM(${colLetterForKey("total_revenue")}${firstDataRowIdx}:${colLetterForKey("total_revenue")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+        occupancy_pct: { formula: `AVERAGE(${colLetterForKey("occupancy_pct")}${firstDataRowIdx}:${colLetterForKey("occupancy_pct")}${lastDataRowIdx})`, align: "right", numFmt: "0.0\"%\"" },
+      }),
+    });
+  } else if (type === "occupancy") {
+    const data = Array.isArray(rows) ? {} : rows || {};
+    const { periodLabel = "Semua Periode", exportedBy = "Admin", deskRows = [], peakHours = [], kpis = {} } = data;
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Utilisasi Meja",
+      reportTitle: "Laporan Okupansi & Utilisasi Meja",
+      subtitle: "Analisis Pemakaian Meja, Check-In Aktual, No-Show, dan Efisiensi Jam Operasional",
+      filterSummary: `Periode: ${periodLabel}  |  Formula Excel aktif`,
+      exportedBy,
+      kpis: [
+        { label: "Total Meja Aktif", value: Number(kpis.activeDesks || deskRows.length || 0), numFmt: "#,##0" },
+        { label: "Total Jam Terjual", value: Number(kpis.totalHours || 0), numFmt: "#,##0" },
+        { label: "Total Check-In", value: Number(kpis.checkedInCount || 0), numFmt: "#,##0" },
+        { label: "No-Show", value: Number(kpis.noShowCount || 0), numFmt: "#,##0" },
+        { label: "Rata-rata Okupansi", value: `${Number(kpis.avgOccupancyPct || 0).toFixed(1)}%`, accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "desk_number", header: "Kode Meja", width: 14, align: "center", bold: true },
+        { key: "floor_name", header: "Lantai", width: 18 },
+        { key: "space_category", header: "Kategori Ruang", width: 20 },
+        { key: "total_sessions", header: "Total Sesi", width: 13, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_sessions || 0) },
+        { key: "checked_in_count", header: "Check-In", width: 13, align: "right", numFmt: "#,##0", value: (r) => Number(r.checked_in_count || 0) },
+        { key: "no_show_count", header: "No-Show", width: 13, align: "right", numFmt: "#,##0", value: (r) => Number(r.no_show_count || 0) },
+        { key: "total_hours", header: "Jam Terpakai", width: 15, align: "right", numFmt: "#,##0", value: (r) => Number(r.total_hours || 0) },
+        { key: "total_revenue", header: "Omzet Meja (Rp)", width: 20, align: "right", bold: true, numFmt: '"Rp "#,##0', value: (r) => Number(r.total_revenue || 0) },
+        { key: "occupancy_pct", header: "Okupansi (%)", width: 15, align: "right", numFmt: "0.0\"%\"", value: (r) => Number(r.occupancy_pct || 0) },
+      ],
+      rows: deskRows,
+      footerLabelSpan: 4,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL & RATA-RATA UTILISASI",
+        total_sessions: { formula: `SUM(${colLetterForKey("total_sessions")}${firstDataRowIdx}:${colLetterForKey("total_sessions")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        checked_in_count: { formula: `SUM(${colLetterForKey("checked_in_count")}${firstDataRowIdx}:${colLetterForKey("checked_in_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        no_show_count: { formula: `SUM(${colLetterForKey("no_show_count")}${firstDataRowIdx}:${colLetterForKey("no_show_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_hours: { formula: `SUM(${colLetterForKey("total_hours")}${firstDataRowIdx}:${colLetterForKey("total_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_revenue: { formula: `SUM(${colLetterForKey("total_revenue")}${firstDataRowIdx}:${colLetterForKey("total_revenue")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+        occupancy_pct: { formula: `AVERAGE(${colLetterForKey("occupancy_pct")}${firstDataRowIdx}:${colLetterForKey("occupancy_pct")}${lastDataRowIdx})`, align: "right", numFmt: "0.0\"%\"" },
+      }),
+    });
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Jam Sibuk",
+      reportTitle: "Analisis Jam Sibuk Operasional (08:00 - 23:00)",
+      subtitle: "Pola Kedatangan dan Aktivitas Meja Per Jam Sepanjang Hari",
+      filterSummary: `Periode: ${periodLabel}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "hour_label", header: "Jam Operasional", width: 20, align: "center", bold: true },
+        { key: "booking_count", header: "Jumlah Sesi Aktif", width: 18, align: "right", numFmt: "#,##0", value: (r) => Number(r.booking_count || 0) },
+        { key: "desk_units", header: "Meja Terpakai", width: 18, align: "right", numFmt: "#,##0", value: (r) => Number(r.desk_units || 0) },
+        { key: "revenue", header: "Estimasi Omzet Slot (Rp)", width: 24, align: "right", bold: true, numFmt: '"Rp "#,##0', value: (r) => Number(r.revenue || 0) },
+      ],
+      rows: peakHours,
+      footerLabelSpan: 2,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL JAM SIBUK",
+        booking_count: { formula: `SUM(${colLetterForKey("booking_count")}${firstDataRowIdx}:${colLetterForKey("booking_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        desk_units: { formula: `SUM(${colLetterForKey("desk_units")}${firstDataRowIdx}:${colLetterForKey("desk_units")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        revenue: { formula: `SUM(${colLetterForKey("revenue")}${firstDataRowIdx}:${colLetterForKey("revenue")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+  } else if (type === "shift_closing") {
+    const data = Array.isArray(rows) ? {} : rows || {};
+    const { shiftDate = "Hari Ini", exportedBy = "Kasir", methodRows = [], transactions = [], kpis = {} } = data;
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Tutup Shift Kasir",
+      reportTitle: "Laporan Tutup Shift & Laci Kasir",
+      subtitle: "Rekonsiliasi Pemasukan Tunai (Cash Drawer) vs Pembayaran Non-Tunai (QRIS / VA)",
+      filterSummary: `Tanggal Shift: ${shiftDate}  |  Formula Excel aktif`,
+      exportedBy,
+      kpis: [
+        { label: "Total Transaksi Lunas", value: Number(kpis.totalPaidCount || 0), numFmt: "#,##0" },
+        { label: "Kas Tunai (CASH)", value: Number(kpis.cashTotal || 0), numFmt: '"Rp "#,##0' },
+        { label: "Non-Tunai (QRIS/VA)", value: Number(kpis.nonCashTotal || 0), numFmt: '"Rp "#,##0' },
+        { label: "Biaya Layanan", value: Number(kpis.totalFee || 0), numFmt: '"Rp "#,##0' },
+        { label: "Setoran Bersih Shift", value: Number(kpis.netTotal || 0), numFmt: '"Rp "#,##0', accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "payment_method", header: "Metode Pembayaran", width: 22, bold: true },
+        { key: "tx_count", header: "Jumlah Order", width: 16, align: "right", numFmt: "#,##0", value: (r) => Number(r.tx_count || 0) },
+        { key: "gross_amount", header: "Total Bruto (Rp)", width: 22, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.gross_amount || 0) },
+        { key: "channel_fee", header: "Biaya Channel (Rp)", width: 20, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_amount",
+          header: "Total Bersih (Rp)",
+          width: 22,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("gross_amount")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+      ],
+      rows: methodRows,
+      footerLabelSpan: 2,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL SETORAN SHIFT",
+        tx_count: { formula: `SUM(${colLetterForKey("tx_count")}${firstDataRowIdx}:${colLetterForKey("tx_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        gross_amount: { formula: `SUM(${colLetterForKey("gross_amount")}${firstDataRowIdx}:${colLetterForKey("gross_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_amount: { formula: `SUM(${colLetterForKey("net_amount")}${firstDataRowIdx}:${colLetterForKey("net_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Rincian Order Shift",
+      reportTitle: "Rincian Transaksi Shift",
+      subtitle: "Daftar Order Lunas yang Tercatat pada Tanggal Shift",
+      filterSummary: `Tanggal Shift: ${shiftDate}  |  Total Order: ${transactions.length}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "booking_code", header: "Kode Booking", width: 17, align: "center", bold: true },
+        { key: "paid_time", header: "Jam Bayar", width: 15, align: "center" },
+        { key: "customer_name", header: "Pelanggan", width: 22 },
+        { key: "desks_label", header: "Meja", width: 16, align: "center" },
+        { key: "duration_hours", header: "Durasi", width: 11, align: "right", numFmt: "#,##0", value: (r) => Number(r.duration_hours || 1) },
+        { key: "payment_method", header: "Metode", width: 15, align: "center", bold: true },
+        { key: "amount_paid", header: "Bruto (Rp)", width: 19, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.amount_paid || 0) },
+        { key: "channel_fee", header: "Fee (Rp)", width: 16, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_paid",
+          header: "Bersih (Rp)",
+          width: 19,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("amount_paid")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+        { key: "status", header: "Status", width: 15, statusBadge: true },
+      ],
+      rows: transactions,
+      footerLabelSpan: 5,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL TRANSAKSI SHIFT",
+        duration_hours: { formula: `SUM(${colLetterForKey("duration_hours")}${firstDataRowIdx}:${colLetterForKey("duration_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        amount_paid: { formula: `SUM(${colLetterForKey("amount_paid")}${firstDataRowIdx}:${colLetterForKey("amount_paid")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_paid: { formula: `SUM(${colLetterForKey("net_paid")}${firstDataRowIdx}:${colLetterForKey("net_paid")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+      }),
+    });
+  } else if (type === "finance_points") {
+    const data = Array.isArray(rows) ? {} : rows || {};
+    const { periodLabel = "Semua Periode", exportedBy = "Admin", ledgerRows = [], memberPointRows = [], kpis = {} } = data;
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Keuangan & Fee",
+      reportTitle: "Laporan Keuangan Bersih & Perputaran Poin",
+      subtitle: "Rekap Bruto, Potongan Poin Member, Biaya Gateway, dan Pendapatan Bersih",
+      filterSummary: `Periode: ${periodLabel}  |  Formula Excel aktif`,
+      exportedBy,
+      kpis: [
+        { label: "Total Bruto", value: Number(kpis.grossTotal || 0), numFmt: '"Rp "#,##0' },
+        { label: "Biaya Gateway/Channel", value: Number(kpis.feeTotal || 0), numFmt: '"Rp "#,##0' },
+        { label: "Poin Ditukarkan", value: Number(kpis.pointsUsedTotal || 0), numFmt: "#,##0" },
+        { label: "Poin Dibagikan", value: Number(kpis.pointsEarnedTotal || 0), numFmt: "#,##0" },
+        { label: "Kas Bersih Terealisasi", value: Number(kpis.netTotal || 0), numFmt: '"Rp "#,##0', accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "booking_code", header: "Kode Booking", width: 17, align: "center", bold: true },
+        { key: "booking_date", header: "Tanggal", width: 14, align: "center" },
+        { key: "customer_name", header: "Member / Tamu", width: 22 },
+        { key: "payment_method", header: "Metode", width: 14, align: "center" },
+        { key: "gross_amount", header: "Bruto (Rp)", width: 19, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.gross_amount || 0) },
+        { key: "channel_fee", header: "Biaya Channel", width: 17, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.channel_fee || 0) },
+        {
+          key: "net_cash",
+          header: "Kas Bersih (Rp)",
+          width: 19,
+          align: "right",
+          bold: true,
+          numFmt: '"Rp "#,##0',
+          value: (_, __, rowIdx, colLet) => ({ formula: `${colLet("gross_amount")}${rowIdx}-${colLet("channel_fee")}${rowIdx}` }),
+        },
+        { key: "points_used", header: "Poin Dipakai", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.points_used || 0) },
+        { key: "points_earned", header: "Poin Didapat", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.points_earned || 0) },
+      ],
+      rows: ledgerRows,
+      footerLabelSpan: 5,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL KEUANGAN & POIN",
+        gross_amount: { formula: `SUM(${colLetterForKey("gross_amount")}${firstDataRowIdx}:${colLetterForKey("gross_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        channel_fee: { formula: `SUM(${colLetterForKey("channel_fee")}${firstDataRowIdx}:${colLetterForKey("channel_fee")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        net_cash: { formula: `SUM(${colLetterForKey("net_cash")}${firstDataRowIdx}:${colLetterForKey("net_cash")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+        points_used: { formula: `SUM(${colLetterForKey("points_used")}${firstDataRowIdx}:${colLetterForKey("points_used")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        points_earned: { formula: `SUM(${colLetterForKey("points_earned")}${firstDataRowIdx}:${colLetterForKey("points_earned")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+      }),
+    });
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Saldo Poin Member",
+      reportTitle: "Daftar Saldo Poin Loyalitas Member",
+      subtitle: "Akumulasi Belanja Lunas dan Poin Tersedia per Pengguna Terdaftar",
+      filterSummary: `Total Member: ${memberPointRows.length}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "name", header: "Nama Member", width: 24, bold: true },
+        { key: "email", header: "Email", width: 28, muted: true },
+        { key: "phone_number", header: "No. HP", width: 17, numFmt: "@" },
+        { key: "paid_orders", header: "Order Lunas", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.paid_orders || 0) },
+        { key: "total_spent", header: "Total Belanja (Rp)", width: 22, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.total_spent || 0) },
+        { key: "points_balance", header: "Saldo Poin", width: 16, align: "right", bold: true, numFmt: "#,##0", value: (r) => Number(r.points_balance || 0) },
+      ],
+      rows: memberPointRows,
+      footerLabelSpan: 4,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL SALDO MEMBER",
+        paid_orders: { formula: `SUM(${colLetterForKey("paid_orders")}${firstDataRowIdx}:${colLetterForKey("paid_orders")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_spent: { formula: `SUM(${colLetterForKey("total_spent")}${firstDataRowIdx}:${colLetterForKey("total_spent")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        points_balance: { formula: `SUM(${colLetterForKey("points_balance")}${firstDataRowIdx}:${colLetterForKey("points_balance")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0", accent: true },
+      }),
+    });
+  } else if (type === "floor_inventory") {
+    const data = Array.isArray(rows) ? {} : rows || {};
+    const { floorLabel = "Semua Lantai", exportedBy = "Admin", deskRows = [], floorRows = [] } = data;
+    const activeCount = deskRows.filter((d) => d.is_active).length;
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Inventaris Meja",
+      reportTitle: "Inventaris Meja, Kategori & Koordinat Denah",
+      subtitle: "Master Data Seluruh Unit Meja/Ruang Kerja Beserta Tarif Sewa dan Status Aktif",
+      filterSummary: `Lantai: ${floorLabel}  |  Total Unit: ${deskRows.length}`,
+      exportedBy,
+      kpis: [
+        { label: "Total Lantai", value: floorRows.length, numFmt: "#,##0" },
+        { label: "Total Unit Meja", value: deskRows.length, numFmt: "#,##0" },
+        { label: "Unit Aktif", value: activeCount, numFmt: "#,##0" },
+        { label: "Unit Nonaktif", value: deskRows.length - activeCount, numFmt: "#,##0", accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "floor_name", header: "Lantai", width: 18, bold: true },
+        { key: "desk_number", header: "Kode Meja", width: 14, align: "center", bold: true },
+        { key: "space_category", header: "Kategori Ruang", width: 22 },
+        { key: "hourly_price", header: "Tarif/Jam (Rp)", width: 19, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.hourly_price || 0) },
+        { key: "coords", header: "Posisi (X,Y)", width: 14, align: "center", value: (r) => `${r.pos_x},${r.pos_y}` },
+        { key: "span", header: "Ukuran Grid", width: 14, align: "center", value: (r) => `${r.width_cells || 1}x${r.height_cells || 1}` },
+        { key: "booking_count", header: "Total Booking", width: 15, align: "right", numFmt: "#,##0", value: (r) => Number(r.booking_count || 0) },
+        { key: "status_label", header: "Status", width: 15, statusBadge: true, value: (r) => (r.is_active ? "AKTIF" : "NONAKTIF") },
+      ],
+      rows: deskRows,
+      footerLabelSpan: 4,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "RATA-RATA TARIF & TOTAL BOOKING",
+        hourly_price: { formula: `AVERAGE(${colLetterForKey("hourly_price")}${firstDataRowIdx}:${colLetterForKey("hourly_price")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+        booking_count: { formula: `SUM(${colLetterForKey("booking_count")}${firstDataRowIdx}:${colLetterForKey("booking_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0", accent: true },
+      }),
+    });
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Ringkasan Lantai",
+      reportTitle: "Profil & Kapasitas Per Lantai",
+      subtitle: "Konfigurasi Grid Denah dan Jumlah Unit Meja di Setiap Lantai",
+      filterSummary: `Total Lantai: ${floorRows.length}`,
+      exportedBy,
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "floor_number", header: "Lantai Ke", width: 12, align: "center", numFmt: "#,##0", value: (r) => Number(r.floor_number || 1) },
+        { key: "name", header: "Nama Area", width: 22, bold: true },
+        { key: "room_type", header: "Tipe Zona", width: 18 },
+        { key: "grid", header: "Dimensi Grid", width: 14, align: "center", value: (r) => `${r.grid_cols || 12}x${r.grid_rows || 10}` },
+        { key: "desk_count", header: "Total Unit", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.desk_count || 0) },
+        { key: "active_count", header: "Unit Aktif", width: 14, align: "right", numFmt: "#,##0", value: (r) => Number(r.active_count || 0) },
+        { key: "avg_price", header: "Rata-rata Tarif", width: 20, align: "right", numFmt: '"Rp "#,##0', value: (r) => Number(r.avg_price || 0) },
+      ],
+      rows: floorRows,
+      footerLabelSpan: 5,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL KAPASITAS DENAH",
+        desk_count: { formula: `SUM(${colLetterForKey("desk_count")}${firstDataRowIdx}:${colLetterForKey("desk_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        active_count: { formula: `SUM(${colLetterForKey("active_count")}${firstDataRowIdx}:${colLetterForKey("active_count")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0", accent: true },
+        avg_price: { formula: `AVERAGE(${colLetterForKey("avg_price")}${firstDataRowIdx}:${colLetterForKey("avg_price")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0' },
+      }),
+    });
+  } else if (type === "user_history") {
+    const data = Array.isArray(rows) ? { bookings: rows } : rows || {};
+    const bookingsList = data.bookings || [];
+    const {
+      memberName = options.memberName || "Member",
+      memberEmail = options.memberEmail || "",
+      pointsBalance = Number(options.pointsBalance || 0),
+      filterLabel = options.filterLabel || "Semua Riwayat",
+    } = data;
+
+    const paidList = bookingsList.filter((b) => ["PAID", "CONFIRMED"].includes(String(b.status || "").toUpperCase()));
+    const totalHours = paidList.reduce((acc, b) => acc + Number(b.duration_hours || 1), 0);
+    const totalSpent = paidList.reduce((acc, b) => acc + Number(b.total_amount || 0), 0);
+
+    buildStyledSheet(wb, theme, {
+      sheetName: "Riwayat Booking Saya",
+      reportTitle: "Riwayat Reservasi Ruang Kerja Saya",
+      subtitle: `Rekap Pemesanan Pribadi Member ${memberName}${memberEmail ? ` (${memberEmail})` : ""}`,
+      filterSummary: `Filter: ${filterLabel}  |  Total Catatan: ${bookingsList.length}`,
+      exportedBy: memberName,
+      kpis: [
+        { label: "Total Pesanan", value: bookingsList.length, numFmt: "#,##0" },
+        { label: "Pesanan Lunas", value: paidList.length, numFmt: "#,##0" },
+        { label: "Total Jam Sewa", value: totalHours, numFmt: "#,##0" },
+        { label: "Saldo Poin Aktif", value: pointsBalance, numFmt: "#,##0" },
+        { label: "Total Belanja Lunas", value: totalSpent, numFmt: '"Rp "#,##0', accent: true },
+      ],
+      columns: [
+        { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
+        { key: "booking_code", header: "Kode Booking", width: 17, align: "center", bold: true },
+        { key: "show_date", header: "Tanggal Sewa", width: 15, align: "center" },
+        {
+          key: "time_range",
+          header: "Sesi Waktu",
+          width: 16,
+          align: "center",
+          value: (b) => `${b.show_time || "--:--"}${b.end_time ? `-${b.end_time}` : ""}`,
+        },
+        { key: "duration_hours", header: "Durasi (Jam)", width: 13, align: "right", numFmt: "#,##0", value: (b) => Number(b.duration_hours || 1) },
+        { key: "room_name", header: "Lantai / Area", width: 18 },
+        {
+          key: "desks_label",
+          header: "Meja / Kursi",
+          width: 20,
+          align: "center",
+          value: (b) => (Array.isArray(b.desks_list) && b.desks_list.length > 0 ? b.desks_list.join(", ") : b.desks_detail || "-"),
+        },
+        { key: "payment_method", header: "Metode Bayar", width: 15, align: "center", value: (b) => b.payment_method || "-" },
+        { key: "total_amount", header: "Total Bayar (Rp)", width: 19, align: "right", bold: true, numFmt: '"Rp "#,##0', value: (b) => Number(b.total_amount || 0) },
+        { key: "points_used", header: "Poin Dipakai", width: 13, align: "right", numFmt: "#,##0", value: (b) => Number(b.points_used || 0) },
+        { key: "points_earned", header: "Poin Didapat", width: 13, align: "right", numFmt: "#,##0", value: (b) => Number(b.points_earned || 0) },
+        { key: "status", header: "Status", width: 16, statusBadge: true },
+      ],
+      rows: bookingsList,
+      footerLabelSpan: 4,
+      footerBuilder: ({ firstDataRowIdx, lastDataRowIdx, colLetterForKey }) => ({
+        __label: "TOTAL RIWAYAT SAYA",
+        duration_hours: { formula: `SUM(${colLetterForKey("duration_hours")}${firstDataRowIdx}:${colLetterForKey("duration_hours")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        total_amount: { formula: `SUM(${colLetterForKey("total_amount")}${firstDataRowIdx}:${colLetterForKey("total_amount")}${lastDataRowIdx})`, align: "right", numFmt: '"Rp "#,##0', accent: true },
+        points_used: { formula: `SUM(${colLetterForKey("points_used")}${firstDataRowIdx}:${colLetterForKey("points_used")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+        points_earned: { formula: `SUM(${colLetterForKey("points_earned")}${firstDataRowIdx}:${colLetterForKey("points_earned")}${lastDataRowIdx})`, align: "right", numFmt: "#,##0" },
+      }),
     });
   }
 

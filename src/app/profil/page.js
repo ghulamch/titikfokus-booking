@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import wilayahData from "@/data/wilayah.json";
+import { EditorialHeader } from "@/components/EditorialHeader";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 import { UserAccountMenu } from "@/components/UserAccountMenu";
@@ -56,7 +57,7 @@ function SearchableDropdown({ label, value, options, onChange, placeholder = "Ca
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
               autoFocus
-              className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs text-[#141414] focus:outline-none focus:border-[#D94E32]"
+              className="w-full rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111111] focus:outline-none focus:border-[#0B0B0C]"
             />
           </div>
           <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
@@ -71,19 +72,19 @@ function SearchableDropdown({ label, value, options, onChange, placeholder = "Ca
                       onChange(opt.name);
                       setOpen(false);
                     }}
-                    className={`w-full rounded-xl px-3 py-2 text-left text-xs flex items-center justify-between transition ${
+                    className={`w-full rounded px-3 py-2 text-left text-xs flex items-center justify-between transition ${
                       active
-                        ? "bg-[#D94E32]/10 text-[#D94E32] font-bold"
-                        : "text-stone-700 hover:bg-stone-100 font-medium"
+                        ? "bg-[#0B0B0C] text-white font-bold"
+                        : "text-neutral-700 hover:bg-neutral-100 font-medium"
                     }`}
                   >
                     <span className="truncate">{opt.name}</span>
-                    {active && <span className="text-[#D94E32] text-xs">✓</span>}
+                    {active && <span className="text-[#F6B93B] text-xs">✓</span>}
                   </button>
                 );
               })
             ) : (
-              <p className="py-4 text-center text-xs text-stone-400">Tidak ditemukan</p>
+              <p className="py-4 text-center text-xs text-neutral-500">Tidak ditemukan</p>
             )}
           </div>
         </div>
@@ -250,37 +251,17 @@ export default function ProfileHubPage() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] flex flex-col pb-16 selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="sticky top-0 z-40 bg-[#FDF8F3] border-b border-stone-200/80">
-        <div className="w-full flex items-center justify-between px-4 sm:px-8 lg:px-12 xl:px-16 py-3.5">
-          <Link href={localePath("/")} className="flex items-center">
-            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName || "TitikFokus"} className="h-8 sm:h-9 w-auto" />
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">
-            <Link href={localePath("/ruang")} className="hover:text-[#141414]">
-              Booking Meja
-            </Link>
-            <Link href={localePath("/pesanan")} className="hover:text-[#141414]">
-              Pesanan Saya
-            </Link>
-          </nav>
-
-          <UserAccountMenu
-            user={{ fullName, email }}
-            pointsBalance={pointsBalance}
-          />
-        </div>
-      </header>
+    <div className="min-h-screen bg-white text-[#111111] flex flex-col pb-16">
+      <EditorialHeader showHorizon />
 
       <main className="flex-1 mx-auto w-full max-w-2xl px-4 py-8 space-y-6">
         {viewMode !== "hub" && (
-          <div className="text-xs text-stone-500">
+          <div className="text-xs text-neutral-600">
             <button type="button" onClick={() => setViewMode("hub")} className="hover:underline cursor-pointer">
               {lang === "id" ? "Profil Saya" : "My Profile"}
             </button>{" "}
             /{" "}
-            <strong className="text-[#141414]">
+            <strong className="text-[#111111]">
               {viewMode === "security"
                 ? lang === "id" ? "Keamanan Akun" : "Account Security"
                 : t.editProfile}
@@ -291,32 +272,32 @@ export default function ProfileHubPage() {
         {viewMode === "hub" ? (
           <>
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D94E32]">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#C2410C]">
                 TitikFokus Account
               </p>
-              <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl font-bold text-[#141414]">
+              <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl font-semibold text-[#111111]">
                 {lang === "id" ? "Profil Saya" : "My Profile"}
               </h1>
             </div>
 
             {/* User Header Row */}
-            <div className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">
+            <div className="flex items-center justify-between rounded-xl border border-dashed border-neutral-300 bg-white p-5">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[#141414] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded bg-[#0B0B0C] text-white font-bold text-sm flex items-center justify-center shrink-0">
                   {initials}
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base font-bold text-[#141414] truncate">
+                  <h2 className="text-base font-bold text-[#111111] truncate">
                     {fullName || "Member TitikFokus"}
                   </h2>
-                  <p className="text-xs text-stone-500 truncate">{email || phoneNumber || "-"}</p>
+                  <p className="text-xs text-neutral-600 truncate">{email || phoneNumber || "-"}</p>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setViewMode("edit")}
-                className="rounded-full border border-stone-200 bg-[#FDF8F3] px-4 py-1.5 text-xs font-bold text-[#141414] hover:border-[#D94E32] hover:text-[#D94E32] transition cursor-pointer"
+                className="min-h-[42px] rounded border border-neutral-300 bg-white px-4 py-1.5 text-xs font-bold text-[#111111] hover:border-[#111111] transition cursor-pointer"
                 title={t.editProfile}
               >
                 {lang === "id" ? "Ubah Profil" : "Edit Profile"}
@@ -324,15 +305,15 @@ export default function ProfileHubPage() {
             </div>
 
             {/* Poin Saya Card */}
-            <div className="rounded-2xl border border-[#D94E32]/25 bg-white p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-xl bg-[#060608] text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#D94E32]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">
                   {lang === "id" ? "Poin Saya" : "My Points"}
                 </p>
-                <p className="font-['Playfair_Display',Georgia,serif] text-3xl font-bold text-[#141414] tabular-nums">
+                <p className="font-['Playfair_Display',Georgia,serif] text-3xl font-semibold text-white tabular-nums">
                   Rp{Number(pointsBalance || 0).toLocaleString("id-ID")}
                 </p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-neutral-300 max-w-md">
                   {lang === "id"
                     ? "10% dari setiap pembayaran non-poin masuk sebagai saldo poin Rupiah dan bisa langsung dipakai saat booking meja."
                     : "Earn 10% of non-point payments as Rupiah points and redeem directly at desk checkout."}
@@ -340,7 +321,7 @@ export default function ProfileHubPage() {
               </div>
               <Link
                 href={localePath("/ruang")}
-                className="shrink-0 inline-flex items-center justify-center rounded-full bg-[#D94E32] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#c44228] transition"
+                className="shrink-0 inline-flex items-center justify-center min-h-[44px] rounded bg-white px-5 text-xs font-bold uppercase tracking-wider text-[#060608] hover:bg-[#F6B93B] transition"
               >
                 {lang === "id" ? "Gunakan Poin" : "Redeem Points"}
               </Link>

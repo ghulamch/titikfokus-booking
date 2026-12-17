@@ -25,6 +25,32 @@ export default function AdminMonitoringTab() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [extendingKey, setExtendingKey] = useState("");
+  const [extendNotice, setExtendNotice] = useState({ type: "", text: "" });
+
+  const handleExtendSession = async (bookingCode, addHours) => {
+    if (!bookingCode || extendingKey) return;
+    setExtendingKey(`${bookingCode}-${addHours}`);
+    setExtendNotice({ type: "", text: "" });
+    try {
+      const res = await fetch("/api/admin/monitoring/extend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingCode, addHours }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setExtendNotice({ type: "error", text: json?.error || "Gagal memperpanjang sesi." });
+      } else {
+        setExtendNotice({ type: "ok", text: json.message });
+        await fetchMonitoring(false);
+      }
+    } catch {
+      setExtendNotice({ type: "error", text: "Koneksi gagal saat memperpanjang sesi." });
+    } finally {
+      setExtendingKey("");
+    }
+  };
 
   const fetchMonitoring = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
@@ -150,20 +176,20 @@ export default function AdminMonitoringTab() {
   }, [floors, filteredDesks, selectedFloorId]);
 
   if (loading) {
-    return <div className="p-8 text-center text-sm text-stone-500">Memuat monitoring meja live...</div>;
+    return <div className="p-8 text-center text-sm text-neutral-500">Memuat monitoring meja live...</div>;
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-dashed border-neutral-300 pb-4">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D94E32]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
             Live Floor Monitoring
           </p>
-          <h1 className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold text-[#141414]">
+          <h1 className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold text-[#0B0B0C]">
             Monitoring Waktu Meja
           </h1>
-          <p className="text-xs text-stone-500 mt-0.5">
+          <p className="text-xs text-neutral-500 mt-0.5">
             Pantau sisa waktu sewa setiap meja secara real-time dengan countdown otomatis.
           </p>
         </div>
@@ -171,7 +197,7 @@ export default function AdminMonitoringTab() {
         <button
           type="button"
           onClick={() => fetchMonitoring(false)}
-          className="rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-bold text-[#141414] hover:border-[#D94E32] hover:text-[#D94E32] transition cursor-pointer"
+          className="rounded-xl border border-neutral-300 bg-white px-4 py-2 text-xs font-bold text-[#0B0B0C] hover:border-[#0B0B0C] hover:bg-[#FAFAFA] transition cursor-pointer"
         >
           ↻ Refresh Data
         </button>
@@ -179,32 +205,51 @@ export default function AdminMonitoringTab() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white p-4 border border-stone-200 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Sedang Dipakai</span>
-          <div className="mt-1.5 text-2xl font-extrabold text-[#141414] tabular-nums">{counts.active}</div>
+        <div className="rounded-2xl bg-white p-4 border border-dashed border-neutral-300">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Sedang Dipakai</span>
+          <div className="mt-1.5 text-2xl font-extrabold text-[#0B0B0C] tabular-nums">{counts.active}</div>
         </div>
-        <div className="rounded-2xl bg-white p-4 border border-rose-200 shadow-2xs">
+        <div className="rounded-2xl bg-white p-4 border border-rose-200">
           <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600">Hampir Habis (&lt; 15m)</span>
           <div className="mt-1.5 text-2xl font-extrabold text-rose-600 tabular-nums">{counts.endingSoon}</div>
         </div>
-        <div className="rounded-2xl bg-white p-4 border border-stone-200 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Kosong Sekarang</span>
+        <div className="rounded-2xl bg-white p-4 border border-dashed border-neutral-300">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Kosong Sekarang</span>
           <div className="mt-1.5 text-2xl font-extrabold text-emerald-700 tabular-nums">{counts.available}</div>
         </div>
-        <div className="rounded-2xl bg-white p-4 border border-stone-200 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Total Unit Aktif</span>
-          <div className="mt-1.5 text-2xl font-extrabold text-[#141414] tabular-nums">{counts.total}</div>
+        <div className="rounded-2xl bg-white p-4 border border-dashed border-neutral-300">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Total Unit Aktif</span>
+          <div className="mt-1.5 text-2xl font-extrabold text-[#0B0B0C] tabular-nums">{counts.total}</div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
+      {extendNotice.text && (
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3 ${
+            extendNotice.type === "error"
+              ? "border-rose-300 bg-rose-50 text-rose-700"
+              : "border-emerald-300 bg-emerald-50 text-emerald-700"
+          }`}
+        >
+          <span>{extendNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setExtendNotice({ type: "", text: "" })}
+            className="text-[11px] font-bold underline cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-neutral-300 bg-white p-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSelectedFloorId("ALL")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-              selectedFloorId === "ALL" ? "bg-[#141414] text-white" : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+              selectedFloorId === "ALL" ? "bg-[#0B0B0C] text-white" : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
             }`}
           >
             Semua Lantai
@@ -214,10 +259,10 @@ export default function AdminMonitoringTab() {
               key={fl.id}
               type="button"
               onClick={() => setSelectedFloorId(fl.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                 Number(selectedFloorId) === Number(fl.id)
-                  ? "bg-[#141414] text-white"
-                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  ? "bg-[#0B0B0C] text-white"
+                  : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
               }`}
             >
               {fl.name}
@@ -229,7 +274,7 @@ export default function AdminMonitoringTab() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-stone-200 bg-[#FDF8F3] px-3 py-1.5 text-xs font-bold text-[#141414]"
+            className="rounded-xl border border-neutral-300 bg-[#FAFAFA] px-3 py-1.5 text-xs font-bold text-[#0B0B0C]"
           >
             <option value="ALL">Semua Status</option>
             <option value="ACTIVE">Sedang Dipakai</option>
@@ -242,25 +287,25 @@ export default function AdminMonitoringTab() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari kursi / tamu / kode..."
-            className="rounded-xl border border-stone-200 px-3 py-1.5 text-xs text-[#141414] w-48"
+            className="rounded-xl border border-neutral-300 px-3 py-1.5 text-xs text-[#0B0B0C] w-48"
           />
         </div>
       </div>
 
       {/* Live Desk Countdown Grid Grouped Per Floor */}
       {groupedByFloor.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-xs text-stone-500">
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-10 text-center text-xs text-neutral-500">
           Tidak ada unit meja yang sesuai filter.
         </div>
       ) : (
         <div className="space-y-6">
           {groupedByFloor.map((floorGroup) => (
             <section key={floorGroup.id} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-stone-200 px-4 py-3 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-dashed border-neutral-300 px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#D94E32]" />
-                  <h2 className="text-sm font-extrabold text-[#141414]">{floorGroup.name}</h2>
-                  <span className="text-[11px] font-semibold text-stone-500 tabular-nums">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#DF4A26]" />
+                  <h2 className="text-sm font-extrabold text-[#0B0B0C]">{floorGroup.name}</h2>
+                  <span className="text-[11px] font-semibold text-neutral-500 tabular-nums">
                     ({floorGroup.desks.length} meja)
                   </span>
                 </div>
@@ -288,23 +333,23 @@ export default function AdminMonitoringTab() {
                   return (
                     <div
                       key={d.id}
-                      className={`rounded-2xl border p-4 bg-white shadow-2xs space-y-3 transition ${
+                      className={`rounded-2xl border p-4 bg-white space-y-3 transition ${
                         isEnding
                           ? "border-rose-400 ring-2 ring-rose-500/15"
                           : isActive
-                            ? "border-amber-300"
-                            : "border-stone-200"
+                            ? "border-[#DF4A26]"
+                            : "border-dashed border-neutral-300"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-lg font-extrabold text-[#141414]">{d.desk_number}</span>
-                            <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600">
+                            <span className="text-lg font-extrabold text-[#0B0B0C]">{d.desk_number}</span>
+                            <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600">
                               {d.floor_name}
                             </span>
                           </div>
-                          <p className="text-[11px] text-stone-500 font-medium">
+                          <p className="text-[11px] text-neutral-500 font-medium">
                             {CATEGORY_LABELS[d.space_category] || d.space_category}
                           </p>
                         </div>
@@ -323,31 +368,49 @@ export default function AdminMonitoringTab() {
                       </div>
 
                       {isActive && d.activeSession ? (
-                        <div className="space-y-2 pt-2 border-t border-stone-100">
+                        <div className="space-y-2 pt-2 border-t border-neutral-100">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#141414] truncate">{d.activeSession.customer_name}</span>
-                            <span className="font-mono text-[10px] font-bold text-stone-500">
+                            <span className="font-bold text-[#0B0B0C] truncate">{d.activeSession.customer_name}</span>
+                            <span className="font-mono text-[10px] font-bold text-neutral-500">
                               {d.activeSession.booking_code}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-stone-500 tabular-nums">
+                          <div className="flex items-center justify-between text-[11px] text-neutral-500 tabular-nums">
                             <span>
-                              {d.activeSession.start_time} – {d.activeSession.end_time} WIB
+                              {d.activeSession.start_time} - {d.activeSession.end_time} WIB
                             </span>
-                            <span className={`font-mono font-extrabold text-sm ${isEnding ? "text-rose-600" : "text-[#D94E32]"}`}>
+                            <span className={`font-mono font-extrabold text-sm ${isEnding ? "text-rose-600" : "text-[#C2410C]"}`}>
                               {formatCountdown(d.remainingMs)}
                             </span>
                           </div>
-                          <div className="h-1.5 w-full rounded-full bg-stone-100 overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-neutral-100 overflow-hidden">
                             <div
-                              className={`h-full transition-all duration-1000 ${isEnding ? "bg-rose-500" : "bg-[#D94E32]"}`}
+                              className={`h-full transition-all duration-1000 ${isEnding ? "bg-rose-500" : "bg-[#DF4A26]"}`}
                               style={{ width: `${d.progressPct}%` }}
                             />
                           </div>
+                          <div className="flex items-center gap-1.5 pt-1">
+                            {[1, 2].map((hrs) => {
+                              const key = `${d.activeSession.booking_code}-${hrs}`;
+                              const busy = extendingKey === key;
+                              return (
+                                <button
+                                  key={hrs}
+                                  type="button"
+                                  disabled={Boolean(extendingKey)}
+                                  onClick={() => handleExtendSession(d.activeSession.booking_code, hrs)}
+                                  className="flex-1 min-h-[34px] rounded-lg border border-neutral-300 bg-[#FAFAFA] hover:border-[#0B0B0C] hover:bg-[#0B0B0C] hover:text-white px-2 text-[10px] font-bold text-[#0B0B0C] disabled:opacity-50 transition cursor-pointer"
+                                  title={`Perpanjang ${d.activeSession.booking_code} selama +${hrs} jam`}
+                                >
+                                  {busy ? "..." : `Perpanjang +${hrs} Jam`}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       ) : d.nextSession ? (
-                        <div className="pt-2 border-t border-stone-100 text-[11px] text-stone-500 space-y-0.5">
-                          <span className="block font-semibold text-stone-700">
+                        <div className="pt-2 border-t border-neutral-100 text-[11px] text-neutral-500 space-y-0.5">
+                          <span className="block font-semibold text-neutral-700">
                             Booking berikutnya: {d.nextSession.start_time} WIB
                           </span>
                           <span className="block truncate">
@@ -355,7 +418,7 @@ export default function AdminMonitoringTab() {
                           </span>
                         </div>
                       ) : (
-                        <div className="pt-2 border-t border-stone-100 text-[11px] text-stone-400">
+                        <div className="pt-2 border-t border-neutral-100 text-[11px] text-neutral-400">
                           Tidak ada sesi aktif hari ini.
                         </div>
                       )}

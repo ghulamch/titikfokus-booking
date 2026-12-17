@@ -187,10 +187,15 @@ export function AdminPaymentsTab({ showToast }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-dashed border-neutral-300 pb-4">
         <div>
-          <h2 className="text-xl font-extrabold text-zinc-900">Metode Pembayaran & Gateway</h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+            Gateway &amp; Channel Pembayaran
+          </p>
+          <h2 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B0B0C]">
+            Metode Pembayaran &amp; Gateway
+          </h2>
+          <p className="text-xs text-neutral-500 mt-0.5">
             Sinkronkan metode pembayaran aktif langsung dari PayBridge Payment Gateway atau kelola secara manual.
           </p>
         </div>
@@ -199,7 +204,7 @@ export function AdminPaymentsTab({ showToast }) {
             type="button"
             disabled={syncing}
             onClick={handleSyncFromPayBridge}
-            className="rounded-xl bg-[var(--brand-primary-dark)] px-4 py-2.5 text-xs font-bold text-white hover:bg-[var(--brand-primary-darker)] disabled:opacity-50 transition"
+            className="rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-xs font-bold text-[#0B0B0C] hover:border-[#0B0B0C] hover:bg-[#FAFAFA] disabled:opacity-50 transition cursor-pointer"
           >
             {syncing ? "Menyinkronkan..." : "↻ Sinkronisasi dari PayBridge"}
           </button>
@@ -209,7 +214,7 @@ export function AdminPaymentsTab({ showToast }) {
               setForm(EMPTY_FORM);
               setModalOpen(true);
             }}
-            className="rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-zinc-800 transition"
+            className="rounded-xl bg-[#0B0B0C] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#DF4A26] transition cursor-pointer"
           >
             + Tambah Manual
           </button>
@@ -219,13 +224,13 @@ export function AdminPaymentsTab({ showToast }) {
       {/* PayBridge Configuration & Live Sync Card */}
       <form
         onSubmit={handleSyncFromPayBridge}
-        className="rounded-2xl bg-white border border-[var(--brand-primary-border)] p-5 space-y-4 shadow-2xs"
+        className="rounded-2xl bg-white border border-dashed border-neutral-300 p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-zinc-900">Konfigurasi PayBridge Payment Gateway</h3>
-            <p className="text-[11px] text-zinc-500">
-              Endpoint: <code className="font-mono text-zinc-700">GET /payment-methods</code> &bull;{" "}
+            <h3 className="text-sm font-bold text-[#0B0B0C]">Konfigurasi PayBridge Payment Gateway</h3>
+            <p className="text-[11px] text-neutral-500">
+              Endpoint: <code className="font-mono text-neutral-700">GET /payment-methods</code> &bull;{" "}
               {!gwInfo.isEnabled ? (
                 <span className="text-rose-600 font-semibold">
                   Gateway Nonaktif (Checkout Konfirmasi Langsung)
@@ -253,16 +258,16 @@ export function AdminPaymentsTab({ showToast }) {
               aria-checked={Boolean(gwInfo.isEnabled)}
               disabled={togglingGw}
               onClick={toggleGatewayEnabled}
-              className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 transition disabled:opacity-60 ${
+              className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 transition disabled:opacity-60 cursor-pointer ${
                 gwInfo.isEnabled
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-zinc-300 bg-zinc-100 text-zinc-600"
+                  : "border-neutral-300 bg-neutral-100 text-neutral-600"
               }`}
               title={gwInfo.isEnabled ? "Nonaktifkan PayBridge" : "Aktifkan PayBridge"}
             >
               <span
                 className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                  gwInfo.isEnabled ? "bg-[var(--brand-primary-dark)]" : "bg-zinc-400"
+                  gwInfo.isEnabled ? "bg-[#0B0B0C]" : "bg-neutral-400"
                 }`}
               >
                 <span
@@ -282,7 +287,7 @@ export function AdminPaymentsTab({ showToast }) {
             </span>
             <span
               className={`px-2.5 py-1 rounded-full ${
-                gwInfo.hasSecretKey ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-zinc-100 text-zinc-600"
+                gwInfo.hasSecretKey ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-neutral-100 text-neutral-600"
               }`}
             >
               {gwInfo.hasSecretKey ? "Webhook Secret Aktif" : "Secret Key Opsional"}
@@ -292,17 +297,17 @@ export function AdminPaymentsTab({ showToast }) {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Base URL API PayBridge</label>
+            <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Base URL API PayBridge</label>
             <input
               type="url"
               value={gwBaseUrl}
               onChange={(e) => setGwBaseUrl(e.target.value)}
               placeholder="http://127.0.0.1:8000/api/v1"
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono"
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#0B0B0C]"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+            <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
               X-API-KEY {gwInfo.hasApiKey ? "(kosongkan jika tetap)" : ""}
             </label>
             <input
@@ -310,11 +315,11 @@ export function AdminPaymentsTab({ showToast }) {
               value={gwApiKey}
               onChange={(e) => setGwApiKey(e.target.value)}
               placeholder={gwInfo.hasApiKey ? "••••••••••••••••" : "PTR-API-KEY-123"}
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono"
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#0B0B0C]"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+            <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
               Secret Key Webhook {gwInfo.hasSecretKey ? "(kosongkan jika tetap)" : ""}
             </label>
             <input
@@ -322,25 +327,25 @@ export function AdminPaymentsTab({ showToast }) {
               value={gwSecretKey}
               onChange={(e) => setGwSecretKey(e.target.value)}
               placeholder={gwInfo.hasSecretKey ? "••••••••••••••••" : "Secret key client PayBridge"}
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono"
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#0B0B0C]"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2 text-xs text-zinc-600 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-neutral-600 cursor-pointer">
             <input
               type="checkbox"
               checked={liveSync}
               onChange={(e) => setLiveSync(e.target.checked)}
-              className="rounded border-zinc-300 text-[var(--brand-primary-dark)]"
+              className="rounded border-neutral-300 accent-[#0B0B0C]"
             />
             <span>Ambil Live dari Upstream Provider (<code>?live=1&amp;amount=50000</code>)</span>
           </label>
           <button
             type="submit"
             disabled={syncing}
-            className="rounded-xl bg-[var(--brand-primary-dark)] hover:bg-[var(--brand-primary-darker)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 transition"
+            className="rounded-xl bg-[#0B0B0C] hover:bg-[#DF4A26] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 transition cursor-pointer"
           >
             {syncing ? "Menghubungi PayBridge..." : "Simpan & Sinkronkan Metode"}
           </button>
@@ -350,13 +355,13 @@ export function AdminPaymentsTab({ showToast }) {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="rounded-2xl bg-white border border-zinc-200 p-4 space-y-3 animate-pulse">
+            <div key={idx} className="rounded-2xl bg-white border border-dashed border-neutral-300 p-4 space-y-3 animate-pulse">
               <div className="flex justify-between">
-                <div className="h-4 w-24 rounded-full bg-zinc-200" />
-                <div className="h-5 w-16 rounded-full bg-zinc-200" />
+                <div className="h-4 w-24 rounded-full bg-neutral-200" />
+                <div className="h-5 w-16 rounded-full bg-neutral-200" />
               </div>
-              <div className="h-4 w-2/3 rounded bg-zinc-200" />
-              <div className="h-3 w-full rounded bg-zinc-100" />
+              <div className="h-4 w-2/3 rounded bg-neutral-200" />
+              <div className="h-3 w-full rounded bg-neutral-100" />
             </div>
           ))}
         </div>
@@ -366,20 +371,20 @@ export function AdminPaymentsTab({ showToast }) {
           {paginatedMethods.map((m) => (
             <div
               key={m.id}
-              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-2xs transition ${
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition ${
                 m.is_active
-                  ? "bg-white border-zinc-200"
-                  : "bg-zinc-50/70 border-zinc-200/70 opacity-75"
+                  ? "bg-white border-dashed border-neutral-300"
+                  : "bg-[#FAFAFA] border-dashed border-neutral-200 opacity-75"
               }`}
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-bold text-zinc-700">
+                    <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[10px] font-bold text-neutral-700">
                       {m.category}
                     </span>
                     {m.code && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-700">
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-mono font-bold text-neutral-700">
                         {m.code}
                       </span>
                     )}
@@ -397,12 +402,12 @@ export function AdminPaymentsTab({ showToast }) {
                     title={m.is_active ? "Nonaktifkan metode ini" : "Aktifkan metode ini"}
                     className="inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <span className={`text-[10px] font-bold ${m.is_active ? "text-emerald-700" : "text-zinc-500"}`}>
+                    <span className={`text-[10px] font-bold ${m.is_active ? "text-emerald-700" : "text-neutral-500"}`}>
                       {m.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                     <span
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                        m.is_active ? "bg-[var(--brand-primary-dark)]" : "bg-zinc-300"
+                        m.is_active ? "bg-[#0B0B0C]" : "bg-neutral-300"
                       }`}
                     >
                       <span
@@ -414,15 +419,15 @@ export function AdminPaymentsTab({ showToast }) {
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-zinc-900">{m.name}</h3>
-                  <span className="text-[11px] font-bold text-amber-700 shrink-0 tabular-nums">
+                  <h3 className="text-sm font-bold text-[#0B0B0C]">{m.name}</h3>
+                  <span className="text-[11px] font-bold text-[#C2410C] shrink-0 tabular-nums">
                     {Number(m.fee || 0) > 0 ? `+Rp${Number(m.fee).toLocaleString("id-ID")}` : "Gratis Fee"}
                   </span>
                 </div>
-                {m.description && <p className="text-xs text-zinc-500">{m.description}</p>}
+                {m.description && <p className="text-xs text-neutral-500">{m.description}</p>}
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100">
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => {
@@ -437,14 +442,14 @@ export function AdminPaymentsTab({ showToast }) {
                     });
                     setModalOpen(true);
                   }}
-                  className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
+                  className="rounded-lg border border-neutral-300 px-2.5 py-1 text-[11px] font-semibold text-neutral-700 hover:bg-[#FAFAFA] cursor-pointer"
                 >
                   Edit
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(m.id)}
-                  className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                  className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
                 >
                   Hapus
                 </button>
@@ -452,7 +457,7 @@ export function AdminPaymentsTab({ showToast }) {
             </div>
           ))}
         </div>
-        <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white overflow-hidden">
           <PaginationBar
             page={methodPage}
             pageSize={methodPageSize}
@@ -466,19 +471,19 @@ export function AdminPaymentsTab({ showToast }) {
 
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
           onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSave}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-dashed border-neutral-300 bg-white p-6 space-y-4 shadow-xl"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-zinc-900">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+              <h3 className="text-base font-extrabold text-[#0B0B0C]">
                 {form.id ? "Edit Metode Pembayaran" : "Tambah Metode Pembayaran"}
               </h3>
-              <button type="button" onClick={() => setModalOpen(false)} className="text-zinc-400">
+              <button type="button" onClick={() => setModalOpen(false)} className="text-neutral-400 hover:text-[#0B0B0C] cursor-pointer">
                 ✕
               </button>
             </div>
@@ -486,23 +491,23 @@ export function AdminPaymentsTab({ showToast }) {
             <div className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Kode Channel</label>
+                  <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Kode Channel</label>
                   <input
                     type="text"
                     value={form.code}
                     onChange={(e) => setForm({ ...form, code: e.target.value })}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#0B0B0C]"
                     placeholder="SP / BC / QRIS"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Nama Metode *</label>
+                  <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Nama Metode *</label>
                   <input
                     type="text"
                     required
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-[#0B0B0C]"
                     placeholder="Contoh: QRIS (ShopeePay) / BCA VA"
                   />
                 </div>
@@ -510,11 +515,11 @@ export function AdminPaymentsTab({ showToast }) {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Kategori</label>
+                  <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Kategori</label>
                   <select
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs bg-white"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0B0B0C]"
                   >
                     <option value="QRIS">QRIS</option>
                     <option value="E-Wallet">E-Wallet</option>
@@ -524,25 +529,25 @@ export function AdminPaymentsTab({ showToast }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Biaya Channel (Rp)</label>
+                  <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Biaya Channel (Rp)</label>
                   <input
                     type="number"
                     min={0}
                     step={500}
                     value={form.fee}
                     onChange={(e) => setForm({ ...form, fee: Number(e.target.value || 0) })}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs tabular-nums"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs tabular-nums focus:outline-none focus:border-[#0B0B0C]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Keterangan</label>
+                <label className="block text-[11px] font-semibold text-neutral-600 mb-1">Keterangan</label>
                 <input
                   type="text"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-[#0B0B0C]"
                   placeholder="Keterangan singkat untuk pelanggan"
                 />
               </div>
@@ -552,14 +557,14 @@ export function AdminPaymentsTab({ showToast }) {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-semibold text-zinc-600"
+                className="rounded-xl border border-neutral-300 px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-[#FAFAFA] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-xl bg-[#0B0B0C] hover:bg-[#DF4A26] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 transition cursor-pointer"
               >
                 {saving ? "Menyimpan..." : "Simpan"}
               </button>

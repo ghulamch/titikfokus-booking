@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { EditorialHeader } from "@/components/EditorialHeader";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 import { UserAccountMenu } from "@/components/UserAccountMenu";
+import { exportUserHistoryToExcel } from "@/lib/excel-export";
 
 function formatRupiah(num) {
   return "Rp" + Number(num || 0).toLocaleString("id-ID");
@@ -49,6 +51,8 @@ export default function MyOrdersPage() {
   const [viewMode, setViewMode] = useState("active"); // "active" | "history"
   const [historyRange, setHistoryRange] = useState("2_MONTHS");
   const [nowMs, setNowMs] = useState(0);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState("");
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -117,45 +121,19 @@ export default function MyOrdersPage() {
   const listToRender = viewMode === "active" ? activeBookings : historyBookings;
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="sticky top-0 z-40 bg-[#FDF8F3] border-b border-stone-200/80">
-        <div className="w-full flex items-center justify-between px-4 sm:px-8 lg:px-12 xl:px-16 py-3.5">
-          <Link href={localePath("/")} className="flex items-center">
-            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-8 sm:h-9 w-auto" />
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">
-            <Link href={localePath("/ruang")} className="hover:text-[#141414]">
-              Booking Meja
-            </Link>
-            <span className="text-[#141414] font-bold">Pesanan Saya</span>
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            {currentUser ? (
-              <UserAccountMenu user={currentUser} pointsBalance={userPoints} />
-            ) : (
-              <Link
-                href={localePath("/login?next=/pesanan")}
-                className="rounded-full bg-[#141414] px-4 py-1.5 text-xs font-bold text-white"
-              >
-                Masuk
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-white text-[#111111]">
+      <EditorialHeader activeNav="pesanan" showHorizon />
 
       <main className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
           <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D94E32]">
-              {brandDisplay} • Riwayat &amp; QR Check-In
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+              {brandDisplay} · Riwayat &amp; QR Check-In
             </p>
-            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em]">
+            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
               {isId ? "Pesanan Saya" : "My Bookings"}
             </h1>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-neutral-600">
               {isId
                 ? "Pantau jadwal sewa meja, status pembayaran, serta tampilkan QR booking saat check-in."
                 : "Track your desk reservations, payment status, and check-in QR code."}
@@ -164,7 +142,7 @@ export default function MyOrdersPage() {
 
           <Link
             href={localePath("/ruang")}
-            className="rounded-full bg-[#D94E32] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#c44228] transition"
+            className="inline-flex items-center justify-center min-h-[44px] rounded bg-[#0B0B0C] px-5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DF4A26] transition"
           >
             + Booking Meja Baru
           </Link>
@@ -172,14 +150,14 @@ export default function MyOrdersPage() {
 
         {/* Filter Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-full border border-stone-200 bg-white p-1">
+          <div className="inline-flex rounded border border-neutral-300 bg-[#FAFAFA] p-1">
             <button
               type="button"
               onClick={() => setViewMode("active")}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[38px] rounded px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
                 viewMode === "active"
-                  ? "bg-[#141414] text-white"
-                  : "text-stone-600 hover:text-[#141414]"
+                  ? "bg-[#0B0B0C] text-white"
+                  : "text-neutral-600 hover:text-[#111111]"
               }`}
             >
               {isId ? `Aktif (${activeBookings.length})` : `Active (${activeBookings.length})`}
@@ -187,44 +165,87 @@ export default function MyOrdersPage() {
             <button
               type="button"
               onClick={() => setViewMode("history")}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[38px] rounded px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
                 viewMode === "history"
-                  ? "bg-[#141414] text-white"
-                  : "text-stone-600 hover:text-[#141414]"
+                  ? "bg-[#0B0B0C] text-white"
+                  : "text-neutral-600 hover:text-[#111111]"
               }`}
             >
               {isId ? "Riwayat" : "History"}
             </button>
           </div>
 
-          {viewMode === "history" && (
-            <select
-              value={historyRange}
-              onChange={(e) => setHistoryRange(e.target.value)}
-              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-[#141414]"
+          <div className="flex flex-wrap items-center gap-2.5">
+            {viewMode === "history" && (
+              <select
+                value={historyRange}
+                onChange={(e) => setHistoryRange(e.target.value)}
+                className="min-h-[42px] rounded border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-[#111111]"
+              >
+                <option value="30_DAYS">{isId ? "30 Hari Terakhir" : "Last 30 Days"}</option>
+                <option value="2_MONTHS">{isId ? "2 Bulan Terakhir" : "Last 2 Months"}</option>
+                <option value="ALL">{isId ? "Semua Riwayat" : "All History"}</option>
+              </select>
+            )}
+
+            <button
+              type="button"
+              disabled={exportingExcel || loading}
+              onClick={async () => {
+                setExportingExcel(true);
+                setExportFeedback("");
+                try {
+                  await exportUserHistoryToExcel({
+                    view: viewMode,
+                    range: viewMode === "history" ? historyRange : "ALL",
+                  });
+                  setExportFeedback(
+                    isId ? "File Excel riwayat booking berhasil diunduh." : "Excel history file downloaded."
+                  );
+                } catch (err) {
+                  setExportFeedback(err?.message || (isId ? "Gagal mengekspor Excel." : "Failed to export Excel."));
+                } finally {
+                  setExportingExcel(false);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] rounded border border-[#0B0B0C] bg-white hover:bg-[#0B0B0C] hover:text-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#111111] disabled:opacity-50 transition cursor-pointer"
             >
-              <option value="30_DAYS">{isId ? "30 Hari Terakhir" : "Last 30 Days"}</option>
-              <option value="2_MONTHS">{isId ? "2 Bulan Terakhir" : "Last 2 Months"}</option>
-              <option value="ALL">{isId ? "Semua Riwayat" : "All History"}</option>
-            </select>
-          )}
+              <i className="fi fi-rr-file-spreadsheet text-sm leading-none" aria-hidden="true" />
+              {exportingExcel
+                ? isId ? "Menyiapkan Excel..." : "Preparing Excel..."
+                : isId ? "Ekspor Riwayat (.xlsx)" : "Export History (.xlsx)"}
+            </button>
+          </div>
         </div>
+
+        {exportFeedback && (
+          <div className="rounded-lg border border-dashed border-neutral-300 bg-[#FAFAFA] px-4 py-2.5 text-xs font-medium text-[#111111] flex items-center justify-between gap-3">
+            <span>{exportFeedback}</span>
+            <button
+              type="button"
+              onClick={() => setExportFeedback("")}
+              className="text-[11px] font-bold text-neutral-500 hover:text-[#111111] cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {/* Orders List */}
         {loading ? (
           <div className="space-y-3">
             {[1, 2].map((n) => (
-              <div key={n} className="h-32 rounded-2xl bg-white border border-stone-200 animate-pulse" />
+              <div key={n} className="h-32 rounded-xl bg-neutral-100 border border-dashed border-neutral-300 animate-pulse" />
             ))}
           </div>
         ) : listToRender.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-stone-300 bg-white py-14 px-6 text-center space-y-3">
-            <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#141414]">
+          <div className="rounded-xl border border-dashed border-neutral-300 bg-white py-14 px-6 text-center space-y-3">
+            <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-semibold text-[#111111]">
               {viewMode === "active"
                 ? isId ? "Belum ada booking aktif" : "No active bookings yet"
                 : isId ? "Belum ada riwayat booking" : "No booking history yet"}
             </h2>
-            <p className="text-xs text-stone-500 max-w-md mx-auto">
+            <p className="text-xs text-neutral-600 max-w-md mx-auto">
               {isId
                 ? "Pilih tanggal, rentang jam, dan kursi favorit Anda di denah lantai TitikFokus."
                 : "Pick your date, hour range, and favorite seat on the TitikFokus floor map."}
@@ -232,7 +253,7 @@ export default function MyOrdersPage() {
             <div className="pt-2">
               <Link
                 href={localePath("/ruang")}
-                className="inline-block rounded-full bg-[#D94E32] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#c44228] transition"
+                className="inline-flex items-center justify-center min-h-[44px] rounded bg-[#0B0B0C] px-5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DF4A26] transition"
               >
                 {isId ? "Booking Meja Sekarang" : "Book a Desk Now"}
               </Link>
@@ -253,7 +274,7 @@ export default function MyOrdersPage() {
               );
               const timeRange = b.show_time
                 ? b.end_time
-                  ? `${String(b.show_time).slice(0, 5)} – ${String(b.end_time).slice(0, 5)} WIB`
+                  ? `${String(b.show_time).slice(0, 5)} - ${String(b.end_time).slice(0, 5)} WIB`
                   : `${String(b.show_time).slice(0, 5)} WIB`
                 : "-";
 
@@ -261,22 +282,22 @@ export default function MyOrdersPage() {
                 <Link
                   key={b.id}
                   href={detailHref}
-                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-white border border-stone-200 p-5 shadow-2xs hover:shadow-md hover:border-[#D94E32]/50 transition"
+                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-white border border-dashed border-neutral-300 p-5 hover:border-[#111111] transition"
                 >
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold rounded-lg bg-[#FDF8F3] border border-stone-200 px-2.5 py-1 text-[#141414]">
+                      <span className="font-mono text-xs font-bold rounded bg-[#060608] px-2.5 py-1 text-white">
                         {b.booking_code}
                       </span>
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                        className={`rounded px-2.5 py-0.5 text-[10px] font-bold border ${
                           isFailed
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            ? "bg-rose-50 text-rose-800 border-rose-200"
                             : isPending
-                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              ? "bg-amber-50 text-amber-900 border-amber-300"
                               : expired
-                                ? "bg-stone-100 text-stone-600 border-stone-200"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-neutral-100 text-neutral-700 border-neutral-300"
+                                : "bg-emerald-50 text-emerald-800 border-emerald-200"
                         }`}
                       >
                         {isFailed
@@ -285,39 +306,39 @@ export default function MyOrdersPage() {
                             ? isId ? "Menunggu Pembayaran" : "Awaiting Payment"
                             : expired
                               ? isId ? "Selesai" : "Ended"
-                              : isId ? "Lunas • Siap Check-In" : "Paid • Ready"}
+                              : isId ? "Lunas · Siap Check-In" : "Paid · Ready"}
                       </span>
                       {Number(b.points_used || 0) > 0 && (
-                        <span className="rounded-full bg-[#FDF8F3] border border-[#D94E32]/30 px-2.5 py-0.5 text-[10px] font-bold text-[#D94E32] tabular-nums">
+                        <span className="rounded bg-[#FAFAFA] border border-neutral-300 px-2.5 py-0.5 text-[10px] font-bold text-[#C2410C] tabular-nums">
                           Pakai Poin -{formatRupiah(b.points_used)}
                         </span>
                       )}
                       {Number(b.points_earned || 0) > 0 && !isFailed && (
-                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
+                        <span className="rounded bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 tabular-nums">
                           +{formatRupiah(b.points_earned)} Poin
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-base font-extrabold text-[#141414]">
-                      {b.room_name || b.studio_name || "Lantai 1"} • Kursi{" "}
-                      <span className="text-[#D94E32]">{b.seats_list || b.desks_list || "-"}</span>
+                    <h3 className="text-base font-bold text-[#111111]">
+                      {b.room_name || b.studio_name || "Lantai 1"} · Kursi{" "}
+                      <span className="text-[#C2410C]">{b.seats_list || b.desks_list || "-"}</span>
                     </h3>
 
-                    <p className="text-xs text-stone-600 tabular-nums">
-                      {formatDateLabel(b.show_date, isId)} • {timeRange}
+                    <p className="text-xs text-neutral-600 tabular-nums">
+                      {formatDateLabel(b.show_date, isId)} · {timeRange}
                       {b.duration_hours ? ` (${b.duration_hours} jam)` : ""}
                     </p>
                   </div>
 
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-stone-100">
-                    <div className="text-base font-extrabold text-[#141414] tabular-nums">
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-neutral-200">
+                    <div className="text-base font-extrabold text-[#111111] tabular-nums">
                       {formatRupiah(b.total_amount)}
                     </div>
-                    <span className="rounded-full bg-[#FDF8F3] border border-stone-200 group-hover:border-[#D94E32] group-hover:text-[#D94E32] px-3.5 py-1 text-[11px] font-bold text-stone-700 transition">
+                    <span className="rounded border border-neutral-300 bg-[#FAFAFA] group-hover:bg-[#0B0B0C] group-hover:border-[#0B0B0C] group-hover:text-white px-3.5 py-1.5 text-[11px] font-bold text-[#111111] transition">
                       {isPending
-                        ? isId ? "Bayar Sekarang →" : "Pay Now →"
-                        : isId ? "Lihat QR & Invoice →" : "View QR & Invoice →"}
+                        ? isId ? "Bayar Sekarang" : "Pay Now"
+                        : isId ? "Lihat QR & Invoice" : "View QR & Invoice"}
                     </span>
                   </div>
                 </Link>

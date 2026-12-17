@@ -32,32 +32,29 @@ export default function TermsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <EditorialHeader />
+    <div className="min-h-screen bg-white text-[#111111]">
+      <EditorialHeader showHorizon />
 
       <main className="mx-auto max-w-3xl px-4 sm:px-6 pt-8 pb-20 space-y-6">
-        <div className="text-xs text-stone-500">
-          <Link href="/" className="hover:text-[#141414] hover:underline">
+        <div className="text-xs text-neutral-600">
+          <Link href="/" className="hover:text-[#111111] hover:underline">
             Beranda
           </Link>{" "}
-          / <strong className="text-[#141414]">Syarat Penggunaan</strong>
+          / <strong className="text-[#111111]">Syarat Penggunaan</strong>
         </div>
 
-        <div className="space-y-1.5 border-b border-stone-200 pb-5">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D94E32]">
-            {brandName} • Ketentuan Layanan
-          </p>
-          <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em] text-[#141414]">
+        <div className="space-y-1.5 border-b border-neutral-200 pb-5">
+          <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
             Syarat Penggunaan
           </h1>
-          <p className="text-xs text-stone-500">Terakhir diperbarui: Desember 2026</p>
+          <p className="text-xs text-neutral-600">Terakhir diperbarui: Desember 2026</p>
         </div>
 
-        <div className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-6 shadow-xs">
+        <div className="rounded-xl bg-white border border-dashed border-neutral-300 p-6 sm:p-8 space-y-6">
           {sections.map((sec) => (
             <section key={sec.title} className="space-y-1.5">
-              <h2 className="text-sm font-extrabold text-[#141414]">{sec.title}</h2>
-              <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">{sec.body}</p>
+              <h2 className="text-sm font-bold text-[#111111]">{sec.title}</h2>
+              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">{sec.body}</p>
             </section>
           ))}
         </div>

@@ -12,6 +12,11 @@ import {
   exportUsersToExcel,
   exportScanLogsToExcel,
   exportAuditLogsToExcel,
+  exportExecutiveReportExcel,
+  exportOccupancyReportExcel,
+  exportShiftClosingExcel,
+  exportFinancePointsExcel,
+  exportFloorInventoryExcel,
 } from "@/lib/excel-export";
 import { CinemaSeatVisual } from "@/components/CinemaSeat";
 import { AdminPaymentsTab } from "@/components/AdminPaymentsTab";
@@ -26,6 +31,7 @@ import AdminMonitoringTab from "@/components/AdminMonitoringTab";
 import PaginationBar from "@/components/PaginationBar";
 import { BRAND, BRAND_SLUG, BRAND_CSS_VARS } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
+import { HorizonBands } from "@/components/HorizonBands";
 
 const BRAND_EXPORT_NAME = BRAND_SLUG.charAt(0).toUpperCase() + BRAND_SLUG.slice(1);
 
@@ -392,6 +398,7 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [analyticsPeriod, setAnalyticsPeriod] = useState("3_MONTHS");
   const [salesFreq, setSalesFreq] = useState("YEARLY");
+  const [hoveredWaveIdx, setHoveredWaveIdx] = useState(null);
   const [globalSearch, setGlobalSearch] = useState("");
 
   // Timetable State
@@ -544,7 +551,7 @@ export default function AdminDashboardPage() {
           if (validStaffRoles.includes(parsed.role)) {
             setCurrentUser(parsed);
           } else {
-            router.push("/login?next=/admin");
+            router.replace("/403");
           }
         } catch {
           router.push("/login?next=/admin");
@@ -2558,9 +2565,16 @@ export default function AdminDashboardPage() {
   // Compute real Sparklines & Sales Wave from PostgreSQL
   const salesWave = useMemo(() => {
     const trend = dashboardData?.salesTrend || {};
+    const daily90 = dashboardData?.analytics?.daily90 || [];
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const refIso = selectedDate || "2026-12-17";
+    const [refY, refM] = refIso.split("-").map(Number);
+    const activeYear = refY || 2026;
+    const activeMonth = refM || 12;
     let points = [];
 
     if (salesFreq === "DAY") {
+      // 1 Hari: rincian per 2 jam hari ini (08:00 - 22:00)
       const src = trend.hourlyToday || [];
       const hourMap = new Map();
       src.forEach((r) => hourMap.set(Number(r.hour_num), { orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 }));
@@ -2575,15 +2589,49 @@ export default function AdminDashboardPage() {
         };
       });
     } else if (salesFreq === "MONTHLY") {
-      const src = trend.monthly || [];
-      points = src.length > 0
-        ? src.map((r) => ({ label: r.label, value: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 }))
-        : [{ label: "Bulan Ini", value: 0, revenue: 0 }];
+      // 1 Bulan: rincian tanggal dalam bulan aktif (dibagi 6 rentang tanggal)
+      const lastDay = new Date(activeYear, activeMonth, 0).getDate();
+      const monthPrefix = `${activeYear}-${String(activeMonth).padStart(2, "0")}-`;
+      const ranges = [
+        [1, 5],
+        [6, 10],
+        [11, 15],
+        [16, 20],
+        [21, 25],
+        [26, lastDay],
+      ];
+      points = ranges.map(([startD, endD]) => {
+        let orders = 0;
+        let revenue = 0;
+        daily90.forEach((row) => {
+          if (String(row.date_str || "").startsWith(monthPrefix)) {
+            const dayNum = Number(String(row.date_str).slice(8, 10));
+            if (dayNum >= startD && dayNum <= endD) {
+              orders += Number(row.orders ?? row.tickets) || 0;
+              revenue += Number(row.revenue) || 0;
+            }
+          }
+        });
+        return {
+          label: `${startD}-${endD}`,
+          value: orders,
+          revenue,
+        };
+      });
     } else {
-      const src = trend.yearly || [];
-      points = src.length > 0
-        ? src.map((r) => ({ label: r.label, value: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 }))
-        : [{ label: selectedDate ? selectedDate.slice(0, 4) : "Tahun Ini", value: 0, revenue: 0 }];
+      // 1 Tahun: rincian 12 bulan (Jan - Des) pada tahun aktif
+      const src = trend.monthly || [];
+      const monthMap = new Map();
+      src.forEach((r) => monthMap.set(String(r.period || ""), { orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 }));
+      for (let m = 1; m <= 12; m++) {
+        const key = `${activeYear}-${String(m).padStart(2, "0")}`;
+        const hit = monthMap.get(key) || { orders: 0, revenue: 0 };
+        points.push({
+          label: monthNames[m - 1],
+          value: hit.orders,
+          revenue: hit.revenue,
+        });
+      }
     }
 
     const maxVal = Math.max(1, ...points.map((p) => p.value));
@@ -2592,19 +2640,19 @@ export default function AdminDashboardPage() {
     const padY = 10;
 
     const coords = points.map((p, idx) => {
-      const x = points.length === 1 ? width / 2 : (idx / (points.length - 1)) * width;
+      const x = points.length <= 1 ? width / 2 : (idx / (points.length - 1)) * width;
       const y = height - padY - ((p.value / maxVal) * (height - padY * 2));
       return { x, y, ...p };
     });
 
     const linePath = coords.length > 1
       ? coords.map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ")
-      : `M 0,${coords[0]?.y ?? 60} L ${width},${coords[0]?.y ?? 60}`;
+      : `M 0,${coords[0]?.y ?? 65} L ${width},${coords[0]?.y ?? 65}`;
 
     const areaPath = `${linePath} L ${width},80 L 0,80 Z`;
 
     return { points: coords, linePath, areaPath };
-  }, [dashboardData?.salesTrend, salesFreq]);
+  }, [dashboardData?.salesTrend, dashboardData?.analytics?.daily90, salesFreq, selectedDate]);
 
   // Sparkline 7-day path for Visitors Card
   const visitorsSparkline = useMemo(() => {
@@ -2679,14 +2727,14 @@ export default function AdminDashboardPage() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center text-slate-900">
-        <div className="w-5 h-5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin"></div>
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center text-[#0B0B0C]">
+        <div className="w-5 h-5 border-2 border-[#0B0B0C] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] flex font-['Plus_Jakarta_Sans',sans-serif] antialiased text-xs text-[#141414] selection:bg-[#D94E32]/15 selection:text-[#141414]">
+    <div className="min-h-screen bg-[#FAFAFA] flex font-['Plus_Jakarta_Sans',sans-serif] antialiased text-xs text-[#0B0B0C] selection:bg-[#DF4A26]/15 selection:text-[#0B0B0C]">
       {/* Mobile Backdrop */}
       {sidebarOpen && (
         <div
@@ -2698,24 +2746,24 @@ export default function AdminDashboardPage() {
 
       {/* Fullscreen Editorial Shell */}
       <div className="w-full flex flex-col lg:flex-row min-h-screen">
-        {/* Clean White/Warm-Stone Sidebar */}
+        {/* Clean Architectural Sidebar */}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 w-64 h-screen bg-white text-[#141414] flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 lg:fixed lg:inset-y-0 lg:left-0 lg:h-screen lg:w-64 p-4 shrink-0 select-none border-r border-stone-200 ${sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+          className={`fixed inset-y-0 left-0 z-50 w-64 h-screen bg-white text-[#0B0B0C] flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 lg:fixed lg:inset-y-0 lg:left-0 lg:h-screen lg:w-64 p-4 shrink-0 select-none border-r border-dashed border-neutral-300 ${sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
             }`}
         >
           <div className="flex flex-col h-full space-y-4">
             {/* Header: TitikFokus Logo */}
-            <div className="flex items-center justify-between pb-3.5 border-b border-stone-200/80">
+            <div className="flex items-center justify-between pb-3.5 border-b border-dashed border-neutral-300">
               <Link href="/" className="inline-flex flex-col gap-1 group">
-                <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName || "TitikFokus"} className="h-7 w-auto" />
-                <span className="text-[10px] tabular-nums tracking-[0.14em] uppercase text-[#D94E32] font-bold block">
+                <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_selasar.png"} alt={liveBrand.brandName || BRAND.brandName || "TitikFokus"} className="h-7 w-auto" />
+                <span className="text-[10px] tabular-nums tracking-[0.14em] uppercase text-[#C2410C] font-bold block">
                   {isAdmin ? "Admin Panel" : isCinemaOfficer ? "Operasional Hub" : "Kasir Resepsionis"}
                 </span>
               </Link>
 
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="lg:hidden p-1.5 rounded-lg text-stone-500 hover:text-[#141414] hover:bg-stone-100 transition"
+                className="lg:hidden p-1.5 rounded-lg text-neutral-500 hover:text-[#0B0B0C] hover:bg-neutral-100 transition"
                 aria-label="Tutup menu"
               >
                 <IconClose className="w-4 h-4" />
@@ -2756,7 +2804,7 @@ export default function AdminDashboardPage() {
                 return (
                   <div key={item.id} className="space-y-0.5">
                     {showCategoryHeader && item.category && (
-                      <div className="text-[10px] tabular-nums font-bold tracking-[0.14em] uppercase text-stone-400 px-3 pt-3 pb-1 select-none">
+                      <div className="text-[10px] tabular-nums font-bold tracking-[0.14em] uppercase text-neutral-400 px-3 pt-3 pb-1 select-none">
                         {item.category}
                       </div>
                     )}
@@ -2766,15 +2814,15 @@ export default function AdminDashboardPage() {
                         setSidebarOpen(false);
                       }}
                       className={`group relative flex items-center justify-between w-full px-3 py-2 rounded-xl text-left transition-all duration-150 cursor-pointer ${active
-                        ? "bg-[#D94E32] text-white font-bold shadow-xs"
-                        : "text-stone-600 hover:text-[#141414] hover:bg-[#FDF8F3] font-medium"
+                        ? "bg-[#0B0B0C] text-white font-bold shadow-xs"
+                        : "text-neutral-600 hover:text-[#0B0B0C] hover:bg-[#FAFAFA] font-medium"
                         }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${active
-                            ? "bg-white/20 text-white"
-                            : "bg-stone-100 text-stone-600 group-hover:bg-stone-200/70 group-hover:text-[#141414]"
+                            ? "bg-white/15 text-white"
+                            : "bg-neutral-100 text-neutral-600 group-hover:bg-neutral-200/70 group-hover:text-[#0B0B0C]"
                             }`}
                         >
                           {renderIcon()}
@@ -2788,9 +2836,9 @@ export default function AdminDashboardPage() {
             </nav>
 
             {/* Bottom Account & Logout */}
-            <div className="pt-3 border-t border-stone-200/80 space-y-2.5">
-              <div className="px-3 py-2.5 rounded-xl bg-[#FDF8F3] border border-stone-200 flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#141414] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+            <div className="pt-3 border-t border-dashed border-neutral-300 space-y-2.5">
+              <div className="px-3 py-2.5 rounded-xl bg-[#FAFAFA] border border-dashed border-neutral-300 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#0B0B0C] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                   {(currentUser?.fullName || "ST")
                     .split(" ")
                     .slice(0, 2)
@@ -2799,10 +2847,10 @@ export default function AdminDashboardPage() {
                     .toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <span className="text-xs font-bold text-[#141414] block truncate leading-tight">
+                  <span className="text-xs font-bold text-[#0B0B0C] block truncate leading-tight">
                     {currentUser?.fullName || "Staff Aktif"}
                   </span>
-                  <span className="text-[10px] text-stone-500 block truncate">
+                  <span className="text-[10px] text-neutral-500 block truncate">
                     {isAdmin ? "Admin Pusat" : isCinemaOfficer ? "Petugas Hub" : "Kasir Lokasi"}
                   </span>
                 </div>
@@ -2810,7 +2858,7 @@ export default function AdminDashboardPage() {
 
               <button
                 onClick={handleLogout}
-                className="w-full py-2.5 px-4 rounded-xl border border-stone-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-stone-700 hover:text-rose-700 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl border border-neutral-300 bg-white hover:bg-rose-50 hover:border-rose-200 text-neutral-700 hover:text-rose-700 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <IconLogout className="w-3.5 h-3.5" />
                 <span>Keluar</span>
@@ -2820,45 +2868,48 @@ export default function AdminDashboardPage() {
         </aside>
 
         {/* Main Workspace */}
-        <div className="flex-1 min-w-0 flex flex-col bg-[#FDF8F3] lg:pl-64">
+        <div className="flex-1 min-w-0 flex flex-col bg-[#FAFAFA] lg:pl-64">
           {/* Topbar Header */}
-          <header className="px-5 sm:px-8 py-3.5 flex items-center justify-between gap-4 border-b border-stone-200/80 bg-[#FDF8F3]/95 backdrop-blur-xs sticky top-0 z-30">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-1.5 -ml-1 text-stone-600 hover:text-[#141414] rounded-lg hover:bg-stone-200/60 transition"
-                aria-label="Buka menu"
-              >
-                <IconMenu className="w-4 h-4" />
-              </button>
+          <header className="border-b border-neutral-200 bg-white/95 backdrop-blur-xs sticky top-0 z-30">
+            <HorizonBands thin />
+            <div className="px-5 sm:px-8 py-3.5 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <button
+                  onClick={() => setSidebarOpen(true)}
+                  className="lg:hidden p-1.5 -ml-1 text-neutral-600 hover:text-[#0B0B0C] rounded-lg hover:bg-neutral-100 transition"
+                  aria-label="Buka menu"
+                >
+                  <IconMenu className="w-4 h-4" />
+                </button>
 
-              {/* Search Bar Pill */}
-              <div className="relative w-full max-w-md">
-                <input
-                  type="text"
-                  value={globalSearch}
-                  onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Cari kursi, lantai, tamu, atau kode booking..."
-                  className="w-full pl-9 pr-4 py-2 rounded-full border border-stone-200 bg-white text-xs text-[#141414] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D94E32]/20 focus:border-[#D94E32]"
-                />
-                <IconSearch className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+                {/* Search Bar Pill */}
+                <div className="relative w-full max-w-md">
+                  <input
+                    type="text"
+                    value={globalSearch}
+                    onChange={(e) => setGlobalSearch(e.target.value)}
+                    placeholder="Cari kursi, lantai, tamu, atau kode booking..."
+                    className="w-full pl-9 pr-4 py-2 rounded-full border border-neutral-300 bg-[#FAFAFA] text-xs text-[#0B0B0C] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#DF4A26]/20 focus:border-[#0B0B0C]"
+                  />
+                  <IconSearch className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
+                </div>
               </div>
-            </div>
 
-            {/* Right Controls */}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab("floor-layout")}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#141414] hover:border-[#D94E32] hover:text-[#D94E32] transition cursor-pointer"
-              >
-                Denah Lantai
-              </button>
-              <div
-                className="w-8 h-8 rounded-full bg-[#141414] text-white font-bold text-xs flex items-center justify-center tabular-nums"
-                title={`${currentUser?.fullName || "Staff"} (${currentUser?.role})`}
-              >
-                {(currentUser?.fullName || "AD").slice(0, 2).toUpperCase()}
+              {/* Right Controls */}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("floor-layout")}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#0B0B0C] hover:border-[#0B0B0C] hover:bg-[#FAFAFA] transition cursor-pointer"
+                >
+                  Denah Lantai
+                </button>
+                <div
+                  className="w-8 h-8 rounded-full bg-[#0B0B0C] text-white font-bold text-xs flex items-center justify-center tabular-nums"
+                  title={`${currentUser?.fullName || "Staff"} (${currentUser?.role})`}
+                >
+                  {(currentUser?.fullName || "AD").slice(0, 2).toUpperCase()}
+                </div>
               </div>
             </div>
           </header>
@@ -2878,12 +2929,12 @@ export default function AdminDashboardPage() {
             {activeTab === "dashboard" && dashboardData && (
               <div className="space-y-6">
                 {/* Editorial Welcome + 4 KPI Strip */}
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-4">
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-dashed border-neutral-300 pb-4">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D94E32]">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
                       TitikFokus Operations
                     </p>
-                    <h1 className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#141414]">
+                    <h1 className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#0B0B0C]">
                       Ringkasan Performa Hub
                     </h1>
                   </div>
@@ -2891,14 +2942,14 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("floor-layout")}
-                      className="rounded-full bg-[#141414] px-4 py-2 text-xs font-bold text-white hover:bg-stone-800 transition cursor-pointer"
+                      className="rounded-xl border border-neutral-300 bg-white px-4 py-2 text-xs font-bold text-[#0B0B0C] hover:border-[#0B0B0C] transition cursor-pointer"
                     >
                       Atur Denah Lantai
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab("scanner")}
-                      className="rounded-full bg-[#D94E32] px-4 py-2 text-xs font-bold text-white hover:bg-[#c44228] transition cursor-pointer"
+                      className="rounded-xl bg-[#0B0B0C] px-4 py-2 text-xs font-bold text-white hover:bg-[#DF4A26] transition cursor-pointer"
                     >
                       Scan Check-In QR
                     </button>
@@ -2906,39 +2957,39 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="rounded-2xl bg-white p-5 border border-stone-200 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Total Omzet</span>
-                    <div className="mt-2 text-2xl font-extrabold text-[#141414] tabular-nums">
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Total Omzet</span>
+                    <div className="mt-2 text-2xl font-extrabold text-[#0B0B0C] tabular-nums">
                       Rp {Number(metrics.totalRevenue || 0).toLocaleString("id-ID")}
                     </div>
                     <span className="mt-1 inline-block text-[11px] font-semibold text-emerald-700">
                       {metrics.paidBookings || 0} transaksi lunas
                     </span>
                   </div>
-                  <div className="rounded-2xl bg-white p-5 border border-stone-200 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Kursi / Unit Terpesan</span>
-                    <div className="mt-2 text-2xl font-extrabold text-[#141414] tabular-nums">
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Kursi / Unit Terpesan</span>
+                    <div className="mt-2 text-2xl font-extrabold text-[#0B0B0C] tabular-nums">
                       {Number(metrics.totalTicketsSold || 0).toLocaleString("id-ID")}
                     </div>
-                    <span className="mt-1 inline-block text-[11px] font-semibold text-stone-500">
+                    <span className="mt-1 inline-block text-[11px] font-semibold text-neutral-500">
                       dari {metrics.totalBookings || 0} total booking
                     </span>
                   </div>
-                  <div className="rounded-2xl bg-white p-5 border border-stone-200 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Tingkat Check-In</span>
-                    <div className="mt-2 text-2xl font-extrabold text-[#D94E32] tabular-nums">
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Tingkat Check-In</span>
+                    <div className="mt-2 text-2xl font-extrabold text-[#C2410C] tabular-nums">
                       {metrics.totalTicketsSold > 0 ? Math.round((metrics.checkedInCount / metrics.totalTicketsSold) * 100) : 0}%
                     </div>
-                    <span className="mt-1 inline-block text-[11px] font-semibold text-stone-500">
+                    <span className="mt-1 inline-block text-[11px] font-semibold text-neutral-500">
                       {metrics.checkedInCount || 0} unit sudah check-in
                     </span>
                   </div>
-                  <div className="rounded-2xl bg-white p-5 border border-stone-200 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Total Member</span>
-                    <div className="mt-2 text-2xl font-extrabold text-[#141414] tabular-nums">
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Total Member</span>
+                    <div className="mt-2 text-2xl font-extrabold text-[#0B0B0C] tabular-nums">
                       {Number(metrics.totalUsers || 0).toLocaleString("id-ID")}
                     </div>
-                    <span className="mt-1 inline-block text-[11px] font-semibold text-stone-500">
+                    <span className="mt-1 inline-block text-[11px] font-semibold text-neutral-500">
                       {metrics.totalStudios || 1} lantai / zona aktif
                     </span>
                   </div>
@@ -2948,15 +2999,15 @@ export default function AdminDashboardPage() {
                   {/* Left Column (2/3 width on desktop) */}
                   <div className="lg:col-span-2 space-y-5">
                     {/* 1. Analytics Bar Chart Card */}
-                    <div className="rounded-2xl bg-white p-5 border border-stone-200 shadow-2xs space-y-4">
+                    <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
-                          <h2 className="text-sm font-extrabold text-[#141414]">Grafik Pendapatan</h2>
+                          <h2 className="text-sm font-extrabold text-[#0B0B0C]">Grafik Pendapatan</h2>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 tabular-nums">
                               Rp {Number(analyticsChart.totalRev).toLocaleString("id-ID")}
                             </span>
-                            <span className="text-[11px] text-stone-500 tabular-nums">
+                            <span className="text-[11px] text-neutral-500 tabular-nums">
                               {analyticsChart.totalTix} Kursi Terpesan
                             </span>
                           </div>
@@ -2967,7 +3018,7 @@ export default function AdminDashboardPage() {
                           <select
                             value={analyticsPeriod}
                             onChange={(e) => setAnalyticsPeriod(e.target.value)}
-                            className="appearance-none bg-[#141414] hover:bg-stone-800 text-white text-[11px] font-semibold pl-7 pr-7 py-1.5 rounded-lg cursor-pointer focus:outline-none transition"
+                            className="appearance-none bg-[#0B0B0C] hover:bg-[#27272A] text-white text-[11px] font-semibold pl-7 pr-7 py-1.5 rounded-lg cursor-pointer focus:outline-none transition"
                           >
                             <option value="3_MONTHS">3 Months</option>
                             <option value="30_DAYS">30 Days</option>
@@ -2980,8 +3031,8 @@ export default function AdminDashboardPage() {
                       {/* Bar Chart Area */}
                       <div className="relative pt-6 pb-2">
                         {/* Target Threshold Dotted Line */}
-                        <div className="absolute top-10 left-0 right-0 border-b-2 border-dashed border-[#D94E32]/30 z-0 flex justify-end">
-                          <span className="text-[9px] tabular-nums text-[#D94E32] bg-[#FDF8F3] px-1.5 py-0.2 rounded -mt-2.5 font-bold">
+                        <div className="absolute top-10 left-0 right-0 border-b-2 border-dashed border-[#DF4A26]/35 z-0 flex justify-end">
+                          <span className="text-[9px] tabular-nums text-[#C2410C] bg-[#FAFAFA] px-1.5 py-0.2 rounded -mt-2.5 font-bold">
                             Target 80%
                           </span>
                         </div>
@@ -3003,9 +3054,9 @@ export default function AdminDashboardPage() {
                                     key={bar.label || bIdx}
                                     className={`w-3 sm:w-4 rounded-t-md transition-all duration-300 cursor-pointer ${bar.revenue > 0
                                       ? bIdx % 2 === 0
-                                        ? "bg-[#D94E32] hover:bg-[#c44228]"
-                                        : "bg-[#141414] hover:bg-stone-700"
-                                      : "bg-stone-200/80 hover:bg-stone-300"
+                                        ? "bg-[#DF4A26] hover:bg-[#9C231B]"
+                                        : "bg-[#0B0B0C] hover:bg-neutral-700"
+                                      : "bg-neutral-200 hover:bg-neutral-300"
                                       }`}
                                     style={{ height: `${pct}%` }}
                                     title={`${bar.label}: Rp ${Number(bar.revenue).toLocaleString("id-ID")} (${bar.tickets} kursi)`}
@@ -3013,14 +3064,14 @@ export default function AdminDashboardPage() {
                                 );
                               })}
                               {gIdx < analyticsChart.groups.length - 1 && (
-                                <div className="w-px h-36 bg-stone-100 ml-1 hidden sm:block" />
+                                <div className="w-px h-36 bg-neutral-100 ml-1 hidden sm:block" />
                               )}
                             </div>
                           ))}
                         </div>
 
                         {/* Period Labels */}
-                        <div className="flex justify-between gap-2 sm:gap-3 px-2 text-center text-[11px] font-semibold text-stone-500 pt-2 border-t border-stone-100">
+                        <div className="flex justify-between gap-2 sm:gap-3 px-2 text-center text-[11px] font-semibold text-neutral-500 pt-2 border-t border-neutral-100">
                           {analyticsChart.groups.map((g) => (
                             <span
                               key={g.label}
@@ -3035,25 +3086,25 @@ export default function AdminDashboardPage() {
                     </div>
 
                     {/* 2. Visitors & Performance Metrics Card (Real DB) */}
-                    <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-4">
-                      <h3 className="text-sm font-bold text-slate-900">Visitors & Performa</h3>
+                    <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+                      <h3 className="text-sm font-bold text-[#0B0B0C]">Visitors &amp; Performa</h3>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-neutral-100">
                         {/* Row 1 Metric: Real Tiket Terjual */}
                         <div className="flex items-center justify-between sm:pr-4 pt-2 sm:pt-0">
                           <div>
-                            <div className="text-2xl font-black font-sans text-slate-900 tabular-nums tracking-tight">
+                            <div className="text-2xl font-black font-sans text-[#0B0B0C] tabular-nums tracking-tight">
                               {Number(metrics.totalTicketsSold || 0).toLocaleString("id-ID")}
                             </div>
-                            <span className="text-[10px] tabular-nums text-slate-400 font-semibold uppercase tracking-wider">
+                            <span className="text-[10px] tabular-nums text-neutral-400 font-semibold uppercase tracking-wider">
                               Tiket Terjual
                             </span>
                           </div>
 
-                          {/* SVG Sparkline Green from Real DB */}
+                          {/* SVG Sparkline from Real DB */}
                           <div className="w-20 h-8 flex items-center">
                             <svg className="w-full h-full overflow-visible" viewBox="0 0 80 30" fill="none">
-                              <path d={visitorsSparkline.tixPath} stroke="#84CC16" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                              <path d={visitorsSparkline.tixPath} stroke="#E87A24" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </div>
 
@@ -3061,7 +3112,7 @@ export default function AdminDashboardPage() {
                             className="text-right"
                             title="Persentase booking berstatus PAID dari total seluruh booking"
                           >
-                            <div className="text-sm font-bold font-sans text-slate-900 tabular-nums">
+                            <div className="text-sm font-bold font-sans text-[#0B0B0C] tabular-nums">
                               {metrics.totalBookings > 0 ? Math.round((metrics.paidBookings / metrics.totalBookings) * 100) : 0}%
                             </div>
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">
@@ -3073,18 +3124,18 @@ export default function AdminDashboardPage() {
                         {/* Row 2 Metric: Real Total Omzet */}
                         <div className="flex items-center justify-between sm:pl-4 pt-3 sm:pt-0">
                           <div>
-                            <div className="text-2xl font-black font-sans text-slate-900 tabular-nums tracking-tight">
+                            <div className="text-2xl font-black font-sans text-[#0B0B0C] tabular-nums tracking-tight">
                               Rp {Number(metrics.totalRevenue || 0).toLocaleString("id-ID")}
                             </div>
-                            <span className="text-[10px] tabular-nums text-slate-400 font-semibold uppercase tracking-wider">
+                            <span className="text-[10px] tabular-nums text-neutral-400 font-semibold uppercase tracking-wider">
                               Total Omzet
                             </span>
                           </div>
 
-                          {/* SVG Sparkline Cyan from Real DB */}
+                          {/* SVG Sparkline from Real DB */}
                           <div className="w-20 h-8 flex items-center">
                             <svg className="w-full h-full overflow-visible" viewBox="0 0 80 30" fill="none">
-                              <path d={visitorsSparkline.revPath} stroke="#06B6D4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                              <path d={visitorsSparkline.revPath} stroke="#DF4A26" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </div>
 
@@ -3092,7 +3143,7 @@ export default function AdminDashboardPage() {
                             className="text-right"
                             title="Persentase tiket terjual yang sudah check-in / di-scan di Gate"
                           >
-                            <div className="text-sm font-bold font-sans text-slate-900 tabular-nums">
+                            <div className="text-sm font-bold font-sans text-[#0B0B0C] tabular-nums">
                               {metrics.totalTicketsSold > 0 ? Math.round((metrics.checkedInCount / metrics.totalTicketsSold) * 100) : 0}%
                             </div>
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">
@@ -3104,34 +3155,34 @@ export default function AdminDashboardPage() {
                     </div>
 
                     {/* 3. Transaksi Terbaru (Real DB Feed) */}
-                    <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-3">
+                    <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-3">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-slate-900">Booking Terbaru</h3>
+                        <h3 className="text-sm font-bold text-[#0B0B0C]">Booking Terbaru</h3>
                         <button
                           type="button"
                           onClick={() => setActiveTab("transactions")}
-                          className="text-[11px] font-semibold text-[var(--brand-primary-dark)] hover:underline"
+                          className="text-[11px] font-bold text-[#C2410C] hover:underline cursor-pointer"
                         >
                           Lihat Semua →
                         </button>
                       </div>
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-neutral-100">
                         {(dashboardData.recentBookings || []).slice(0, 4).length > 0 ? (
                           dashboardData.recentBookings.slice(0, 4).map((b) => (
                             <div key={b.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 tabular-nums text-[10px] font-bold border border-slate-200 shrink-0">
+                                <span className="px-2 py-0.5 rounded-md bg-[#FAFAFA] text-[#0B0B0C] tabular-nums text-[10px] font-bold border border-dashed border-neutral-300 shrink-0">
                                   {b.booking_code}
                                 </span>
                                 <div className="min-w-0">
-                                  <div className="font-bold text-slate-900 truncate">{b.movie_title}</div>
-                                  <div className="text-[10px] text-slate-500 truncate">
+                                  <div className="font-bold text-[#0B0B0C] truncate">{b.movie_title}</div>
+                                  <div className="text-[10px] text-neutral-500 truncate">
                                     {b.customer_name} • {b.studio_name} ({b.seat_count} kursi)
                                   </div>
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <div className="font-sans font-bold text-slate-900 tabular-nums">
+                                <div className="font-sans font-bold text-[#0B0B0C] tabular-nums">
                                   Rp {Number(b.total_amount || 0).toLocaleString("id-ID")}
                                 </div>
                                 <span className={`text-[9px] tabular-nums font-bold uppercase ${b.status === "PAID" ? "text-emerald-700" : b.status === "PENDING" ? "text-amber-700" : "text-rose-600"
@@ -3142,7 +3193,7 @@ export default function AdminDashboardPage() {
                             </div>
                           ))
                         ) : (
-                          <div className="py-6 text-center text-xs text-slate-400">Belum ada booking tercatat</div>
+                          <div className="py-6 text-center text-xs text-neutral-400">Belum ada booking tercatat</div>
                         )}
                       </div>
                     </div>
@@ -3151,65 +3202,132 @@ export default function AdminDashboardPage() {
                   {/* Right Column (1/3 width on desktop) */}
                   <div className="space-y-5">
                     {/* 4. Live Stock & Sales Wave Chart (Real DB) */}
-                    <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-4">
+                    <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-slate-900">Tren Penjualan</h3>
+                        <h3 className="text-sm font-bold text-[#0B0B0C]">Tren Penjualan</h3>
                       </div>
 
-                      <span className="text-[11px] tabular-nums text-slate-400 block -mt-2">
-                        {selectedDate
-                          ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
-                          : "-"}
+                      <span className="text-[11px] tabular-nums text-neutral-400 block -mt-2">
+                        {!selectedDate
+                          ? "-"
+                          : salesFreq === "YEARLY"
+                            ? `Tahun ${selectedDate.slice(0, 4)}`
+                            : salesFreq === "MONTHLY"
+                              ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString("id-ID", { month: "long", year: "numeric" })
+                              : new Date(`${selectedDate}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
                       </span>
 
                       {/* 2 Real DB Stat Counters */}
-                      <div className="grid grid-cols-2 gap-2 py-1 text-center bg-slate-50/70 p-3 rounded-xl border border-slate-100">
+                      <div className="grid grid-cols-2 gap-2 py-1 text-center bg-[#FAFAFA] p-3 rounded-xl border border-dashed border-neutral-300">
                         <div>
-                          <div className="text-xl font-black font-sans text-slate-900 tabular-nums">
+                          <div className="text-xl font-black font-sans text-[#0B0B0C] tabular-nums">
                             {salesFreq === "DAY" ? (metrics.todayTicketsSold || 0) : (metrics.totalTicketsSold || 0)}
                           </div>
-                          <span className="text-[10px] text-slate-400 block">
+                          <span className="text-[10px] text-neutral-500 block">
                             {salesFreq === "DAY" ? "Terjual (Hari Ini)" : "Terjual"}
                           </span>
                         </div>
                         <div>
-                          <div className="text-xl font-black font-sans text-slate-900 tabular-nums">
+                          <div className="text-xl font-black font-sans text-[#0B0B0C] tabular-nums">
                             {salesFreq === "DAY" ? (metrics.availableStockToday || 0) : (metrics.availableStockAll || 0)}
                           </div>
-                          <span className="text-[10px] text-slate-400 block">
+                          <span className="text-[10px] text-neutral-500 block">
                             {salesFreq === "DAY" ? "Sisa (Hari Ini)" : "Sisa Kursi"}
                           </span>
                         </div>
                       </div>
 
-                      {/* Wave Line Chart in Emerald Green (Real DB) */}
-                      <div className="pt-2">
-                        <div className="w-full h-24 relative">
-                          <svg className="w-full h-full overflow-visible" viewBox="0 0 280 80" preserveAspectRatio="none">
-                            <defs>
-                              <linearGradient id="emeraldGradient" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="var(--brand-primary-dark)" stopOpacity="0.25" />
-                                <stop offset="100%" stopColor="var(--brand-primary-dark)" stopOpacity="0" />
-                              </linearGradient>
-                            </defs>
-                            <path d={salesWave.areaPath} fill="url(#emeraldGradient)" />
-                            <path
-                              d={salesWave.linePath}
-                              stroke="var(--brand-primary-dark)"
-                              strokeWidth="2.5"
-                              fill="none"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </div>
+                      {/* Wave Line Chart (Real DB) */}
+                      <div className="pt-1 space-y-2">
+                        {(() => {
+                          const defaultIdx = Math.max(0, salesWave.points.length - 1);
+                          const activeIdx =
+                            hoveredWaveIdx !== null && hoveredWaveIdx < salesWave.points.length
+                              ? hoveredWaveIdx
+                              : defaultIdx;
+                          const activePt = salesWave.points[activeIdx];
+                          return (
+                            <>
+                              {activePt && (
+                                <div className="flex items-center justify-between text-[11px] rounded-lg bg-[#FAFAFA] border border-dashed border-neutral-300 px-2.5 py-1.5 tabular-nums">
+                                  <span className="font-bold text-[#0B0B0C]">{activePt.label}</span>
+                                  <span className="font-semibold text-neutral-600">
+                                    {activePt.value} order •{" "}
+                                    <strong className="text-[#C2410C]">
+                                      Rp {Number(activePt.revenue || 0).toLocaleString("id-ID")}
+                                    </strong>
+                                  </span>
+                                </div>
+                              )}
+
+                              <div
+                                className="w-full h-24 relative"
+                                onMouseLeave={() => setHoveredWaveIdx(null)}
+                              >
+                                <svg className="w-full h-full overflow-visible" viewBox="0 0 280 80" preserveAspectRatio="none">
+                                  <defs>
+                                    <linearGradient id="emeraldGradient" x1="0" y1="0" x2="0" y2="1">
+                                      <stop offset="0%" stopColor="#DF4A26" stopOpacity="0.22" />
+                                      <stop offset="100%" stopColor="#DF4A26" stopOpacity="0" />
+                                    </linearGradient>
+                                  </defs>
+                                  <line x1="0" y1="15" x2="280" y2="15" stroke="#E5E5E5" strokeDasharray="3 3" strokeWidth="1" />
+                                  <line x1="0" y1="40" x2="280" y2="40" stroke="#E5E5E5" strokeDasharray="3 3" strokeWidth="1" />
+                                  <line x1="0" y1="65" x2="280" y2="65" stroke="#E5E5E5" strokeDasharray="3 3" strokeWidth="1" />
+                                  <path d={salesWave.areaPath} fill="url(#emeraldGradient)" />
+                                  <path
+                                    d={salesWave.linePath}
+                                    stroke="#0B0B0C"
+                                    strokeWidth="2.5"
+                                    fill="none"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+
+                                {/* Interactive circular nodes (un-stretched overlay) */}
+                                {salesWave.points.map((pt, idx) => {
+                                  const isActive = idx === activeIdx;
+                                  return (
+                                    <button
+                                      key={pt.label + idx}
+                                      type="button"
+                                      onMouseEnter={() => setHoveredWaveIdx(idx)}
+                                      onFocus={() => setHoveredWaveIdx(idx)}
+                                      onClick={() => setHoveredWaveIdx(idx)}
+                                      style={{
+                                        left: `${(pt.x / 280) * 100}%`,
+                                        top: `${(pt.y / 80) * 100}%`,
+                                      }}
+                                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform cursor-pointer ${
+                                        isActive
+                                          ? "w-3 h-3 bg-[#DF4A26] ring-2 ring-white scale-110"
+                                          : "w-2 h-2 bg-[#0B0B0C] hover:bg-[#DF4A26]"
+                                      }`}
+                                      title={`${pt.label}: ${pt.value} order (Rp ${Number(pt.revenue).toLocaleString("id-ID")})`}
+                                      aria-label={`${pt.label}: ${pt.value} order`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </>
+                          );
+                        })()}
 
                         {/* Dynamic Axis Labels */}
-                        <div className="flex justify-between text-[9px] tabular-nums text-slate-400 pt-2 border-t border-slate-100 tabular-nums">
+                        <div className="flex justify-between text-[9px] tabular-nums text-neutral-500 pt-2 border-t border-neutral-100">
                           {salesWave.points.map((pt, i) => (
-                            <span key={i} title={`${pt.label}: ${pt.value} order (Rp ${Number(pt.revenue).toLocaleString("id-ID")})`}>
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => setHoveredWaveIdx(i)}
+                              className={`cursor-pointer transition-colors ${
+                                hoveredWaveIdx === i ? "font-bold text-[#C2410C]" : "hover:text-[#0B0B0C]"
+                              }`}
+                              title={`${pt.label}: ${pt.value} order (Rp ${Number(pt.revenue).toLocaleString("id-ID")})`}
+                            >
                               {pt.label}
-                            </span>
+                            </button>
                           ))}
                         </div>
                       </div>
@@ -3219,16 +3337,201 @@ export default function AdminDashboardPage() {
                         {["Yearly", "Monthly", "Day"].map((f) => (
                           <button
                             key={f}
-                            onClick={() => setSalesFreq(f.toUpperCase())}
-                            className={`px-3 py-1 rounded-full text-[11px] font-medium transition ${salesFreq === f.toUpperCase()
-                              ? "bg-[var(--brand-primary-muted)] text-white font-bold shadow-2xs"
-                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                            type="button"
+                            onClick={() => {
+                              setSalesFreq(f.toUpperCase());
+                              setHoveredWaveIdx(null);
+                            }}
+                            className={`px-3 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${salesFreq === f.toUpperCase()
+                              ? "bg-[#0B0B0C] text-white font-bold"
+                              : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
                               }`}
                           >
                             {f}
                           </button>
                         ))}
                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pusat Ekspor Laporan Excel Manajemen (Multi-Sheet + Formula =SUM / =AVERAGE) */}
+                <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+                        Pusat Laporan Excel (.xlsx)
+                      </p>
+                      <h2 className="font-['Playfair_Display',Georgia,serif] text-lg font-bold text-[#0B0B0C]">
+                        Ekspor Laporan Operasional &amp; Keuangan Terintegrasi
+                      </h2>
+                      <p className="text-xs text-neutral-500">
+                        Setiap file berisi multi-sheet terformat rapi dengan rumus Excel aktif (=SUM, =AVERAGE, selisih bersih).
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] px-3.5 py-2 text-right">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                        Kasir Hari Ini
+                      </span>
+                      <span className="text-xs font-extrabold text-[#0B0B0C] tabular-nums">
+                        Tunai Rp {Number(dashboardData?.shiftSummaryToday?.cash_today || 0).toLocaleString("id-ID")} • Non-Tunai Rp {Number(dashboardData?.shiftSummaryToday?.non_cash_today || 0).toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {[
+                      {
+                        key: "executive",
+                        title: "Laporan Eksekutif",
+                        desc: "5 Sheet: Ringkasan, Lantai, Metode, Transaksi, Okupansi",
+                        run: () => exportExecutiveReportExcel({
+                          startDate: selectedDate ? `${selectedDate.slice(0, 7)}-01` : undefined,
+                          endDate: selectedDate || undefined,
+                        }),
+                      },
+                      {
+                        key: "occupancy",
+                        title: "Okupansi & Jam Sibuk",
+                        desc: "Utilisasi tiap meja, No-Show, & kepadatan 08:00-23:00",
+                        run: () => exportOccupancyReportExcel({
+                          startDate: selectedDate ? `${selectedDate.slice(0, 7)}-01` : undefined,
+                          endDate: selectedDate || undefined,
+                        }),
+                      },
+                      {
+                        key: "shift",
+                        title: "Tutup Shift Kasir",
+                        desc: "Rekonsiliasi Cash vs QRIS/VA & fee per tanggal aktif",
+                        run: () => exportShiftClosingExcel({ date: selectedDate || undefined }),
+                      },
+                      {
+                        key: "finance",
+                        title: "Keuangan & Poin",
+                        desc: "Kas bersih setelah fee gateway + daftar saldo poin member",
+                        run: () => exportFinancePointsExcel({
+                          startDate: selectedDate ? `${selectedDate.slice(0, 7)}-01` : undefined,
+                          endDate: selectedDate || undefined,
+                        }),
+                      },
+                      {
+                        key: "inventory",
+                        title: "Inventaris Meja",
+                        desc: "Master data seluruh kursi, kategori, tarif, & koordinat denah",
+                        run: () => exportFloorInventoryExcel(),
+                      },
+                    ].map((card) => (
+                      <button
+                        key={card.key}
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            showToast("info", "Menyiapkan Excel", `Sedang menyusun ${card.title}...`);
+                            await card.run();
+                            showToast("success", "Ekspor Berhasil", `${card.title} (.xlsx) siap digunakan.`);
+                          } catch (err) {
+                            showToast("error", "Ekspor Gagal", err?.message || "Gagal mengunduh Excel.");
+                          }
+                        }}
+                        className="group text-left rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] hover:border-[#0B0B0C] hover:bg-white p-4 transition cursor-pointer space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[#0B0B0C] group-hover:text-[#DF4A26] transition">
+                            {card.title}
+                          </span>
+                          <span className="rounded bg-[#0B0B0C] group-hover:bg-[#DF4A26] px-1.5 py-0.5 text-[9px] font-bold text-white transition">
+                            .XLSX
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 leading-relaxed">{card.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Heatmap Jam Sibuk (30 Hari) & Ulasan Member Terbaru */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+                          Peak Hour Heatmap
+                        </p>
+                        <h3 className="text-sm font-extrabold text-[#0B0B0C]">
+                          Kepadatan Jam Operasional (30 Hari Terakhir)
+                        </h3>
+                      </div>
+                      <span className="text-[10px] font-bold text-neutral-500">08:00 - 22:00 WIB</span>
+                    </div>
+
+                    {(() => {
+                      const items = dashboardData?.peakHours || [];
+                      const maxVal = Math.max(1, ...items.map((x) => Number(x.count || 0)));
+                      return (
+                        <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
+                          {items.map((slot) => {
+                            const count = Number(slot.count || 0);
+                            const ratio = count / maxVal;
+                            const bgClass =
+                              count === 0
+                                ? "bg-neutral-100 text-neutral-500 border-neutral-200"
+                                : ratio >= 0.75
+                                ? "bg-[#0B0B0C] text-white border-[#0B0B0C]"
+                                : ratio >= 0.4
+                                ? "bg-[#DF4A26] text-white border-[#DF4A26]"
+                                : "bg-[#FFF3EE] text-[#C2410C] border-[#F4C4B4]";
+                            return (
+                              <div
+                                key={slot.hour}
+                                className={`rounded-xl border p-2.5 text-center ${bgClass}`}
+                                title={`${slot.hour} WIB: ${count} unit meja terpakai`}
+                              >
+                                <span className="block text-[10px] font-bold opacity-85">{slot.hour}</span>
+                                <strong className="block text-sm font-extrabold tabular-nums mt-0.5">{count}</strong>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+                          Feedback Member
+                        </p>
+                        <h3 className="text-sm font-extrabold text-[#0B0B0C]">Ulasan Ruang Kerja Terbaru</h3>
+                      </div>
+                      <div className="rounded-full border border-neutral-300 bg-[#FAFAFA] px-3 py-1 text-xs font-extrabold text-[#0B0B0C] tabular-nums">
+                        ★ {Number(dashboardData?.feedbackSummary?.avgRating || 0).toFixed(1)} ({dashboardData?.feedbackSummary?.feedbackCount || 0})
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {(dashboardData?.feedbackSummary?.recentFeedbacks || []).length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-neutral-200 bg-[#FAFAFA] py-6 px-4 text-center text-xs text-neutral-500">
+                          Belum ada ulasan member masuk. Ulasan dikirim melalui halaman detail pesanan setelah transaksi Lunas.
+                        </div>
+                      ) : (
+                        dashboardData.feedbackSummary.recentFeedbacks.slice(0, 4).map((fb) => (
+                          <div key={fb.id} className="rounded-xl border border-dashed border-neutral-200 bg-[#FAFAFA] px-3.5 py-2.5 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 text-xs">
+                                <span className="font-bold text-[#0B0B0C] truncate">{fb.user_name}</span>
+                                <span className="font-mono text-[10px] text-neutral-500">{fb.booking_code}</span>
+                              </div>
+                              <p className="text-[11px] text-neutral-600 mt-0.5 line-clamp-2">
+                                {fb.comment || "Member memberikan penilaian bintang tanpa catatan tambahan."}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded bg-[#FFF5F2] border border-[#F4C4B4] px-2 py-0.5 text-[11px] font-extrabold text-[#DF4A26] tabular-nums">
+                              ★ {fb.rating}
+                            </span>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -4375,22 +4678,25 @@ export default function AdminDashboardPage() {
             {activeTab === "transactions" && (
               <div className="space-y-4">
                 {/* Module Header & Action Bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white border border-zinc-200/90 rounded-2xl shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white border border-dashed border-neutral-300 rounded-2xl">
                   <div>
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700">
+                      <div className="w-9 h-9 rounded-xl bg-[#FAFAFA] border border-dashed border-neutral-300 flex items-center justify-center text-[#C2410C]">
                         <IconReceipt className="w-4 h-4" />
                       </div>
                       <div>
-                        <h2 className="text-base sm:text-lg font-black text-zinc-900 tracking-tight flex items-center gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+                          Laporan Operasional
+                        </p>
+                        <h2 className="font-['Playfair_Display',Georgia,serif] text-xl sm:text-2xl font-bold text-[#0B0B0C] tracking-tight flex items-center gap-2">
                           <span>Transaksi</span>
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 tabular-nums text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 tabular-nums text-[10px] font-bold font-sans">
                             {transactions.length} Data
                           </span>
                         </h2>
-                        <div className="flex items-center gap-2 mt-0.5 text-xs text-zinc-500 tabular-nums">
+                        <div className="flex items-center gap-2 mt-0.5 text-xs text-neutral-500 tabular-nums">
                           <span className="text-[11px]">{txStartDate} → {txEndDate}</span>
-                          <span className="text-zinc-300">•</span>
+                          <span className="text-neutral-300">•</span>
                           <span className="text-[11px] text-emerald-700 font-bold">{transactionsMeta.paidCount} Lunas</span>
                         </div>
                       </div>
@@ -4402,10 +4708,10 @@ export default function AdminDashboardPage() {
                       type="button"
                       onClick={fetchTransactions}
                       disabled={transactionsLoading}
-                      className="px-3 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50 active:scale-95 shadow-2xs"
+                      className="px-3.5 py-2 bg-white border border-neutral-300 hover:border-[#0B0B0C] text-[#0B0B0C] rounded-xl text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
                       title="Perbarui data transaksi"
                     >
-                      <IconRefresh className={`w-3.5 h-3.5 ${transactionsLoading ? "animate-spin text-amber-600" : "text-zinc-500"}`} />
+                      <IconRefresh className={`w-3.5 h-3.5 ${transactionsLoading ? "animate-spin text-[#DF4A26]" : "text-neutral-500"}`} />
                       <span>Segarkan</span>
                     </button>
 
@@ -4413,7 +4719,7 @@ export default function AdminDashboardPage() {
                       type="button"
                       onClick={handleExportExcel}
                       disabled={isExportingExcel || (transactionsMeta.totalCount === 0 && transactions.length === 0)}
-                      className="px-4 py-2 bg-[var(--brand-accent)] hover:bg-[var(--brand-accent-hover)] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="px-4 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <IconDownload className="w-4 h-4" />
                       <span>{isExportingExcel ? "Mengekspor..." : "Ekspor Excel (.xlsx)"}</span>
@@ -4424,60 +4730,60 @@ export default function AdminDashboardPage() {
                 {/* KPI Summary Cards */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                   {/* Total Revenue */}
-                  <div className="p-4 bg-white border border-[var(--brand-primary-border)] rounded-2xl shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-1">
-                    <div className="flex items-center justify-between text-zinc-500">
-                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-slate-500">
+                  <div className="p-4 bg-white border border-dashed border-neutral-300 rounded-2xl space-y-1">
+                    <div className="flex items-center justify-between text-neutral-500">
+                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-neutral-500">
                         Total Pemasukan
                       </span>
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
                         Lunas
                       </span>
                     </div>
-                    <div className="text-lg sm:text-2xl font-black text-slate-900 font-sans tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-2xl font-black text-[#0B0B0C] font-sans tabular-nums tracking-tight">
                       Rp {Number(transactionsMeta.totalRevenue).toLocaleString("id-ID")}
                     </div>
-                    <p className="text-[11px] text-slate-500 font-sans tabular-nums pt-0.5">
+                    <p className="text-[11px] text-neutral-500 font-sans tabular-nums pt-0.5">
                       Rata-rata Rp {transactionsMeta.paidCount > 0 ? Math.round(transactionsMeta.totalRevenue / transactionsMeta.paidCount).toLocaleString("id-ID") : 0} / transaksi lunas
                     </p>
                   </div>
 
                   {/* Total Bookings */}
-                  <div className="p-4 bg-white border border-[var(--brand-primary-border)] rounded-2xl shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-1">
-                    <div className="flex items-center justify-between text-zinc-500">
-                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-slate-500">
+                  <div className="p-4 bg-white border border-dashed border-neutral-300 rounded-2xl space-y-1">
+                    <div className="flex items-center justify-between text-neutral-500">
+                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-neutral-500">
                         Jumlah Transaksi
                       </span>
-                      <span className="text-[10px] tabular-nums text-slate-400">Semua</span>
+                      <span className="text-[10px] tabular-nums text-neutral-400">Semua</span>
                     </div>
-                    <div className="text-lg sm:text-2xl font-black text-slate-900 font-sans tabular-nums tracking-tight">
-                      {transactionsMeta.totalCount} <span className="text-xs font-normal text-slate-500">Transaksi</span>
+                    <div className="text-lg sm:text-2xl font-black text-[#0B0B0C] font-sans tabular-nums tracking-tight">
+                      {transactionsMeta.totalCount} <span className="text-xs font-normal text-neutral-500">Transaksi</span>
                     </div>
-                    <p className="text-[11px] text-slate-500 font-sans tabular-nums pt-0.5">
+                    <p className="text-[11px] text-neutral-500 font-sans tabular-nums pt-0.5">
                       {transactionsMeta.paidCount} Lunas • {transactionsMeta.pendingCount} Menunggu Bayar
                       {Number(transactionsMeta.cancelledCount || 0) > 0 ? ` • ${transactionsMeta.cancelledCount} Batal/Gagal` : ""}
                     </p>
                   </div>
 
                   {/* Total Desks Booked */}
-                  <div className="p-4 bg-white border border-[var(--brand-primary-border)] rounded-2xl shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-1">
-                    <div className="flex items-center justify-between text-zinc-500">
-                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-slate-500">
+                  <div className="p-4 bg-white border border-dashed border-neutral-300 rounded-2xl space-y-1">
+                    <div className="flex items-center justify-between text-neutral-500">
+                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-neutral-500">
                         Total Meja / Kursi
                       </span>
-                      <span className="w-2 h-2 rounded-full bg-[var(--brand-accent)]" />
+                      <span className="w-2 h-2 rounded-full bg-[#DF4A26]" />
                     </div>
-                    <div className="text-lg sm:text-2xl font-black text-[var(--brand-accent)] font-sans tabular-nums tracking-tight">
-                      {transactionsMeta.totalDesks ?? transactionsMeta.totalTickets ?? 0} <span className="text-xs font-normal text-slate-500">Meja</span>
+                    <div className="text-lg sm:text-2xl font-black text-[#C2410C] font-sans tabular-nums tracking-tight">
+                      {transactionsMeta.totalDesks ?? transactionsMeta.totalTickets ?? 0} <span className="text-xs font-normal text-neutral-500">Meja</span>
                     </div>
-                    <p className="text-[11px] text-slate-500 font-sans tabular-nums pt-0.5">
+                    <p className="text-[11px] text-neutral-500 font-sans tabular-nums pt-0.5">
                       Rata-rata {transactionsMeta.totalCount > 0 ? ((transactionsMeta.totalDesks ?? transactionsMeta.totalTickets ?? 0) / transactionsMeta.totalCount).toFixed(1) : 0} meja / transaksi
                     </p>
                   </div>
 
                   {/* Payment Success Rate */}
-                  <div className="p-4 bg-white border border-[var(--brand-primary-border)] rounded-2xl shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-1">
-                    <div className="flex items-center justify-between text-zinc-500">
-                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-slate-500">
+                  <div className="p-4 bg-white border border-dashed border-neutral-300 rounded-2xl space-y-1">
+                    <div className="flex items-center justify-between text-neutral-500">
+                      <span className="text-[10px] tabular-nums font-bold uppercase tracking-wider text-neutral-500">
                         Persentase Lunas
                       </span>
                       <span className="text-[10px] tabular-nums text-emerald-700 font-bold">Sukses</span>
@@ -4487,26 +4793,26 @@ export default function AdminDashboardPage() {
                         ? `${Math.round((transactionsMeta.paidCount / transactionsMeta.totalCount) * 100)}%`
                         : "0%"}
                     </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-1">
+                    <div className="w-full bg-neutral-100 rounded-full h-1.5 overflow-hidden mt-1">
                       <div
-                        className="bg-emerald-600 h-full rounded-full transition-all duration-300"
+                        className="bg-[#DF4A26] h-full rounded-full transition-all duration-300"
                         style={{
                           width: `${transactionsMeta.totalCount > 0 ? Math.round((transactionsMeta.paidCount / transactionsMeta.totalCount) * 100) : 0}%`,
                         }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500 font-sans tabular-nums pt-0.5">
+                    <p className="text-[11px] text-neutral-500 font-sans tabular-nums pt-0.5">
                       {transactionsMeta.paidCount} dari {transactionsMeta.totalCount} transaksi berhasil dibayar
                     </p>
                   </div>
                 </div>
 
                 {/* Filter & Date Range Bar */}
-                <div className="p-4 sm:p-5 bg-white border border-zinc-200/90 rounded-2xl shadow-xs space-y-4">
+                <div className="p-4 sm:p-5 bg-white border border-dashed border-neutral-300 rounded-2xl space-y-4">
                   {/* Row 1: Quick Presets */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-100">
-                    <div className="flex items-center gap-2 text-xs text-zinc-600 font-medium">
-                      <span className="text-zinc-500 text-[11px] font-semibold uppercase tracking-wider">Filter Cepat:</span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-100">
+                    <div className="flex items-center gap-2 text-xs text-neutral-600 font-medium">
+                      <span className="text-neutral-500 text-[11px] font-semibold uppercase tracking-wider">Filter Cepat:</span>
                       <div className="flex flex-wrap gap-1">
                         {[
                           { id: "TODAY", label: "Hari Ini" },
@@ -4519,9 +4825,9 @@ export default function AdminDashboardPage() {
                             key={p.id}
                             type="button"
                             onClick={() => handleApplyTxPreset(p.id)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${txFilterPreset === p.id
-                              ? "bg-[#18181B] text-white shadow-xs"
-                              : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${txFilterPreset === p.id
+                              ? "bg-[#0B0B0C] text-white"
+                              : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
                               }`}
                           >
                             {p.label}
@@ -4530,7 +4836,7 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    <span className="text-[11px] text-zinc-500 tabular-nums tabular-nums bg-zinc-50 border border-zinc-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-[11px] text-neutral-600 tabular-nums bg-[#FAFAFA] border border-dashed border-neutral-300 px-2.5 py-1 rounded-lg">
                       Periode: {txStartDate} s/d {txEndDate}
                     </span>
                   </div>
@@ -4539,7 +4845,7 @@ export default function AdminDashboardPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                     {/* Start Date */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         Dari Tanggal
                       </label>
                       <input
@@ -4549,13 +4855,13 @@ export default function AdminDashboardPage() {
                           setTxStartDate(e.target.value);
                           setTxFilterPreset("CUSTOM");
                         }}
-                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-zinc-50/50"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-[#FAFAFA]"
                       />
                     </div>
 
                     {/* End Date */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         Sampai Tanggal
                       </label>
                       <input
@@ -4565,19 +4871,19 @@ export default function AdminDashboardPage() {
                           setTxEndDate(e.target.value);
                           setTxFilterPreset("CUSTOM");
                         }}
-                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-zinc-50/50"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-[#FAFAFA]"
                       />
                     </div>
 
                     {/* Floor Filter */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         Lantai
                       </label>
                       <select
                         value={txCinemaFilter}
                         onChange={(e) => setTxCinemaFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-white"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
                       >
                         <option value="ALL">Semua Lantai</option>
                         {dashboardData?.studios?.map((st) => (
@@ -4590,13 +4896,13 @@ export default function AdminDashboardPage() {
 
                     {/* Payment Status Filter */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         Status Transaksi
                       </label>
                       <select
                         value={txStatusFilter}
                         onChange={(e) => setTxStatusFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-white"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
                       >
                         <option value="ALL">Semua Status</option>
                         <option value="PAID">Lunas (PAID)</option>
@@ -4607,7 +4913,7 @@ export default function AdminDashboardPage() {
 
                     {/* Keyword Search */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         Pencarian
                       </label>
                       <div className="relative">
@@ -4616,14 +4922,14 @@ export default function AdminDashboardPage() {
                           placeholder="Kode booking, nama..."
                           value={txSearch}
                           onChange={(e) => setTxSearch(e.target.value)}
-                          className="w-full px-3 py-2 pl-8 border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-white"
+                          className="w-full px-3 py-2 pl-8 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
                         />
-                        <IconSearch className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2.5" />
+                        <IconSearch className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
                         {txSearch && (
                           <button
                             type="button"
                             onClick={() => setTxSearch("")}
-                            className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-600"
+                            className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-700"
                           >
                             <IconClose className="w-3 h-3" />
                           </button>
@@ -4634,11 +4940,11 @@ export default function AdminDashboardPage() {
                 </div>
 
                 {/* Transactions Data Table */}
-                <div className="bg-white border border-zinc-200/90 rounded-2xl shadow-xs overflow-hidden">
+                <div className="bg-white border border-dashed border-neutral-300 rounded-2xl overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-[#121215] text-zinc-200 font-semibold border-b border-zinc-800 text-[11px] uppercase tracking-wider">
+                        <tr className="bg-[#060608] text-neutral-200 font-semibold border-b border-neutral-800 text-[11px] uppercase tracking-wider">
                           <th className="py-3 px-3 text-center w-10">No</th>
                           <th className="py-3 px-3">Kode Booking</th>
                           <th className="py-3 px-3">Waktu Transaksi</th>
@@ -4764,7 +5070,7 @@ export default function AdminDashboardPage() {
                                 </td>
 
                                 {/* Total Amount */}
-                                <td className="py-3 px-3 text-right font-sans font-extrabold text-slate-900 whitespace-nowrap tabular-nums tracking-tight">
+                                <td className="py-3 px-3 text-right font-sans font-extrabold text-[#0B0B0C] whitespace-nowrap tabular-nums tracking-tight">
                                   Rp {Number(t.total_amount || 0).toLocaleString("id-ID")}
                                 </td>
 
@@ -4789,21 +5095,21 @@ export default function AdminDashboardPage() {
 
                       {/* Table Footer Summary */}
                       {transactions.length > 0 && (
-                        <tfoot className="bg-zinc-50 border-t-2 border-zinc-200 font-semibold text-zinc-900">
+                        <tfoot className="bg-[#FAFAFA] border-t-2 border-neutral-200 font-semibold text-[#0B0B0C]">
                           <tr>
                             <td colSpan={6} className="py-3 px-4 text-xs font-bold uppercase tracking-wider">
                               Total Ringkasan Laporan
                             </td>
-                            <td className="py-3 px-3 text-center tabular-nums font-bold text-zinc-900">
+                            <td className="py-3 px-3 text-center tabular-nums font-bold text-[#0B0B0C]">
                               {transactionsMeta.totalDesks ?? transactionsMeta.totalTickets ?? 0} Meja
                             </td>
-                            <td className="py-3 px-3 text-center text-[11px] text-zinc-500 font-normal">
+                            <td className="py-3 px-3 text-center text-[11px] text-neutral-500 font-normal">
                               -
                             </td>
-                            <td className="py-3 px-3 text-right font-sans font-black text-sm text-[var(--brand-accent)] tabular-nums tracking-tight">
+                            <td className="py-3 px-3 text-right font-sans font-black text-sm text-[#C2410C] tabular-nums tracking-tight">
                               Rp {Number(transactionsMeta.totalRevenue).toLocaleString("id-ID")}
                             </td>
-                            <td className="py-3 px-3 text-center tabular-nums text-[10px] text-slate-500 font-normal">
+                            <td className="py-3 px-3 text-center tabular-nums text-[10px] text-neutral-500 font-normal">
                               {transactionsMeta.paidCount} Lunas
                             </td>
                           </tr>
@@ -4983,15 +5289,15 @@ export default function AdminDashboardPage() {
             {activeTab === "scanner" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Left Column: Camera QR Scanner & Manual Code Input */}
-                <div className="lg:col-span-6 rounded-2xl bg-white border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] p-5 space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="lg:col-span-6 rounded-2xl bg-white border border-dashed border-neutral-300 p-5 space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary-dark)] flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-xl bg-[#FAFAFA] border border-dashed border-neutral-300 text-[#C2410C] flex items-center justify-center">
                         <IconBarcode className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="font-bold text-sm text-slate-900">Scanner Reservasi & QR</h3>
-                        <span className="text-[11px] text-slate-500 block">
+                        <h3 className="font-bold text-sm text-[#0B0B0C]">Scanner Reservasi &amp; QR</h3>
+                        <span className="text-[11px] text-neutral-500 block">
                           {isOutletStaff ? "POS Kasir & Check-In" : "Validasi Check-In Meja"}
                         </span>
                       </div>
@@ -5000,18 +5306,18 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={handleExportScanLogs}
-                      className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition"
+                      className="px-3 py-1.5 bg-white hover:bg-[#FAFAFA] border border-neutral-300 text-[#0B0B0C] rounded-xl font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
                       title="Ekspor Log Check-In ke Excel (.xlsx)"
                     >
-                      <IconDownload className="w-3.5 h-3.5 text-[var(--brand-primary-dark)]" />
+                      <IconDownload className="w-3.5 h-3.5 text-[#C2410C]" />
                       <span>Ekspor Log (.xlsx)</span>
                     </button>
                   </div>
 
                   {/* Live Camera QR Viewport */}
-                  <div className="rounded-2xl border border-[var(--brand-primary-border)] bg-[var(--brand-primary-soft)] overflow-hidden">
+                  <div className="rounded-2xl border border-dashed border-neutral-300 bg-[#FAFAFA] overflow-hidden">
                     {cameraActive ? (
-                      <div className="relative bg-slate-900 aspect-video w-full flex items-center justify-center overflow-hidden">
+                      <div className="relative bg-[#060608] aspect-video w-full flex items-center justify-center overflow-hidden">
                         <video
                           ref={videoRef}
                           className="w-full h-full object-cover"
@@ -5020,25 +5326,25 @@ export default function AdminDashboardPage() {
                         />
                         {/* Clean Subtle QR Target Frame */}
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div className="w-44 h-44 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.38)]" />
+                          <div className="w-44 h-44 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(6,6,8,0.45)]" />
                         </div>
                         <button
                           type="button"
                           onClick={stopCamera}
-                          className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-bold shadow-md transition active:scale-95"
+                          className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-[#0B0B0C] text-xs font-bold shadow-md transition active:scale-95 cursor-pointer"
                         >
                           Matikan Kamera
                         </button>
                       </div>
                     ) : (
                       <div className="py-8 px-4 flex flex-col items-center justify-center text-center space-y-3">
-                        <div className="w-11 h-11 rounded-2xl bg-white border border-[var(--brand-primary-border)] flex items-center justify-center text-[var(--brand-primary-dark)] shadow-2xs">
+                        <div className="w-11 h-11 rounded-2xl bg-white border border-dashed border-neutral-300 flex items-center justify-center text-[#0B0B0C]">
                           <IconBarcode className="w-5 h-5" />
                         </div>
                         <button
                           type="button"
                           onClick={startCamera}
-                          className="px-4 py-2 rounded-xl bg-[var(--brand-primary-dark)] hover:bg-[var(--brand-primary-darker)] text-white font-bold text-xs shadow-xs transition active:scale-95"
+                          className="px-4 py-2 rounded-xl bg-[#0B0B0C] hover:bg-[#DF4A26] text-white font-bold text-xs transition active:scale-95 cursor-pointer"
                         >
                           Aktifkan Kamera QR
                         </button>
@@ -5059,14 +5365,14 @@ export default function AdminDashboardPage() {
                         value={ticketInput}
                         onChange={(e) => setTicketInput(e.target.value)}
                         placeholder="Atau ketik kode booking CP-XXXXXX..."
-                        className="w-full px-3.5 py-2.5 pl-9 border border-slate-200 rounded-xl text-xs tabular-nums uppercase focus:outline-none focus:border-[var(--brand-primary-dark)] focus:ring-2 focus:ring-[var(--brand-primary-dark)]/15 bg-white text-slate-900"
+                        className="w-full px-3.5 py-2.5 pl-9 border border-neutral-300 rounded-xl text-xs tabular-nums uppercase focus:outline-none focus:border-[#0B0B0C] bg-white text-[#0B0B0C]"
                       />
-                      <IconSearch className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                      <IconSearch className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
                     </div>
                     <button
                       type="submit"
                       disabled={scannerLoading || !ticketInput.trim()}
-                      className="px-5 py-2.5 bg-[var(--brand-primary-dark)] hover:bg-[var(--brand-primary-darker)] text-white rounded-xl font-bold text-xs disabled:opacity-40 transition active:scale-95 shadow-xs"
+                      className="px-5 py-2.5 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold text-xs disabled:opacity-40 transition active:scale-95 cursor-pointer"
                     >
                       {scannerLoading ? "Memeriksa..." : "Verifikasi"}
                     </button>
@@ -5097,13 +5403,13 @@ export default function AdminDashboardPage() {
                       ticketUnits.length > 0 &&
                       ticketUnits.every((s) => (s.desk_status || s.seat_status) === "CHECKED_IN");
                     return (
-                      <div className="rounded-2xl bg-white border border-stone-200 shadow-2xs p-5 space-y-4">
-                        <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                      <div className="rounded-2xl bg-white border border-dashed border-neutral-300 p-5 space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
                           <div>
-                            <span className="text-[10px] tabular-nums text-stone-400 uppercase tracking-wider block">
+                            <span className="text-[10px] tabular-nums text-neutral-400 uppercase tracking-wider block">
                               KODE BOOKING
                             </span>
-                            <span className="text-xl font-black tabular-nums text-[#141414]">
+                            <span className="text-xl font-black tabular-nums text-[#0B0B0C]">
                               {verifiedTicket.booking.booking_code}
                             </span>
                           </div>
@@ -5119,34 +5425,34 @@ export default function AdminDashboardPage() {
 
                         <div className="grid grid-cols-2 gap-4 text-xs">
                           <div>
-                            <span className="text-[10px] tabular-nums text-stone-400 block uppercase">Layanan</span>
-                            <span className="font-bold text-[#141414] text-sm block">
+                            <span className="text-[10px] tabular-nums text-neutral-400 block uppercase">Layanan</span>
+                            <span className="font-bold text-[#0B0B0C] text-sm block">
                               {verifiedTicket.booking.space_title || verifiedTicket.booking.movie_title || "Coworking Hourly"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] tabular-nums text-stone-400 block uppercase">Lantai</span>
-                            <span className="font-bold text-[#D94E32] text-sm block">
+                            <span className="text-[10px] tabular-nums text-neutral-400 block uppercase">Lantai</span>
+                            <span className="font-bold text-[#C2410C] text-sm block">
                               {verifiedTicket.booking.room_name || verifiedTicket.booking.studio_name || "Lantai 1"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] tabular-nums text-stone-400 block uppercase">Jam Sewa</span>
-                            <span className="font-bold tabular-nums text-[#141414]">
+                            <span className="text-[10px] tabular-nums text-neutral-400 block uppercase">Jam Sewa</span>
+                            <span className="font-bold tabular-nums text-[#0B0B0C]">
                               {verifiedTicket.booking.start_time?.slice(0, 5)}
-                              {verifiedTicket.booking.end_time ? ` – ${verifiedTicket.booking.end_time.slice(0, 5)}` : ""} WIB
+                              {verifiedTicket.booking.end_time ? ` - ${verifiedTicket.booking.end_time.slice(0, 5)}` : ""} WIB
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] tabular-nums text-stone-400 block uppercase">Pemesan</span>
-                            <span className="font-bold text-[#141414] truncate block">
+                            <span className="text-[10px] tabular-nums text-neutral-400 block uppercase">Pemesan</span>
+                            <span className="font-bold text-[#0B0B0C] truncate block">
                               {verifiedTicket.booking.customer_name}
                             </span>
                           </div>
                         </div>
 
-                        <div className="pt-3 border-t border-stone-100">
-                          <span className="text-[10px] tabular-nums text-stone-400 block uppercase mb-2">Kursi / Meja</span>
+                        <div className="pt-3 border-t border-neutral-100">
+                          <span className="text-[10px] tabular-nums text-neutral-400 block uppercase mb-2">Kursi / Meja</span>
                           <div className="flex flex-wrap gap-2">
                             {ticketUnits.map((unit, idx) => {
                               const checked = (unit.desk_status || unit.seat_status) === "CHECKED_IN";
@@ -5155,13 +5461,13 @@ export default function AdminDashboardPage() {
                                   key={unit.booking_desk_id || unit.booking_seat_id || idx}
                                   className={`px-3 py-1.5 rounded-xl border tabular-nums font-bold text-xs flex items-center gap-1.5 ${checked
                                     ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                                    : "bg-[#FDF8F3] border-stone-200 text-[#141414]"
+                                    : "bg-[#FAFAFA] border-neutral-200 text-[#0B0B0C]"
                                     }`}
                                 >
                                   {checked && <IconCheck className="w-3.5 h-3.5 text-emerald-600" />}
                                   <span>{unit.desk_number || `${unit.row_label || ""}${unit.seat_number || ""}`}</span>
                                   {unit.floor_name && (
-                                    <span className="text-[10px] font-medium text-stone-500">({unit.floor_name})</span>
+                                    <span className="text-[10px] font-medium text-neutral-500">({unit.floor_name})</span>
                                   )}
                                 </div>
                               );
@@ -5173,7 +5479,7 @@ export default function AdminDashboardPage() {
                           <button
                             onClick={handleCheckInTicket}
                             disabled={scannerLoading || allCheckedIn}
-                            className="flex-1 py-3 bg-[#D94E32] hover:bg-[#c44228] text-white rounded-xl font-bold text-xs disabled:opacity-40 transition active:scale-[0.98] shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                            className="flex-1 py-3 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold text-xs disabled:opacity-40 transition active:scale-[0.98] shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                           >
                             <IconCheck className="w-4 h-4" />
                             <span>
@@ -5184,12 +5490,12 @@ export default function AdminDashboardPage() {
                       </div>
                     );
                   })() : (
-                    <div className="rounded-2xl bg-white border border-dashed border-[var(--brand-primary-border)] p-10 text-center flex flex-col items-center justify-center space-y-2">
-                      <div className="w-10 h-10 rounded-xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary-dark)] flex items-center justify-center">
+                    <div className="rounded-2xl bg-white border border-dashed border-neutral-300 p-10 text-center flex flex-col items-center justify-center space-y-2">
+                      <div className="w-10 h-10 rounded-xl bg-[#FAFAFA] border border-dashed border-neutral-300 text-[#C2410C] flex items-center justify-center">
                         <IconBarcode className="w-5 h-5" />
                       </div>
-                      <span className="text-xs font-bold text-slate-800">Belum Ada Tiket Dipindai</span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-xs font-bold text-[#0B0B0C]">Belum Ada Tiket Dipindai</span>
+                      <span className="text-[11px] text-neutral-500">
                         Arahkan kamera ke QR Code atau masukkan kode booking
                       </span>
                     </div>
@@ -5201,23 +5507,23 @@ export default function AdminDashboardPage() {
             {/* TAB: PROFIL LOKASI COWORKING */}
             {activeTab === "cinemas" && isAdmin && dashboardData && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-stone-200">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-dashed border-neutral-300">
                   <div>
-                    <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#141414]">
+                    <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#0B0B0C]">
                       Profil Lokasi TitikFokus
                     </h2>
-                    <div className="flex items-center gap-2 mt-0.5 text-xs text-stone-500 tabular-nums">
-                      <span className="font-semibold text-[#141414]">
+                    <div className="flex items-center gap-2 mt-0.5 text-xs text-neutral-500 tabular-nums">
+                      <span className="font-semibold text-[#0B0B0C]">
                         1 Lokasi Utama
                       </span>
-                      <span className="text-stone-300">•</span>
+                      <span className="text-neutral-300">•</span>
                       <span>{dashboardData.studios?.length || 0} Lantai</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setActiveTab("floor-layout")}
-                      className="px-4 py-2 bg-[#D94E32] hover:bg-[#c44228] text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                      className="px-4 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
                       <span>Atur Denah Lantai</span>
                       <IconChevronRight className="w-3.5 h-3.5" />
@@ -5237,14 +5543,14 @@ export default function AdminDashboardPage() {
                     return (
                       <div
                         key={cinema.id}
-                        className="border border-stone-200 rounded-2xl p-6 bg-white hover:border-[#D94E32]/50 transition shadow-2xs space-y-3"
+                        className="border border-dashed border-neutral-300 rounded-2xl p-6 bg-white hover:border-[#0B0B0C] transition space-y-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <span className="inline-block text-[10px] tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-[#D94E32]/10 text-[#D94E32] mb-1.5 uppercase tracking-wider">
+                            <span className="inline-block text-[10px] tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-[#DF4A26]/10 text-[#C2410C] mb-1.5 uppercase tracking-wider">
                               {cinema.city || "JAKARTA"}
                             </span>
-                            <h3 className="font-bold text-[#141414] text-base leading-snug">
+                            <h3 className="font-bold text-[#0B0B0C] text-base leading-snug">
                               {cinema.name}
                             </h3>
                           </div>
@@ -5253,15 +5559,15 @@ export default function AdminDashboardPage() {
                           </span>
                         </div>
 
-                        <p className="text-xs text-stone-600 leading-relaxed">
+                        <p className="text-xs text-neutral-600 leading-relaxed">
                           {cinema.address || "TitikFokus Coworking Hub"}
                         </p>
 
-                        <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-stone-600">
+                        <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-600">
                           <div>
-                            <span className="font-bold text-[#141414] tabular-nums">{venueFloors.length}</span> Lantai
-                            <span className="text-stone-300 mx-1.5">•</span>
-                            <span className="font-bold text-[#141414] tabular-nums">{totalCapacity}</span> Kursi / Unit
+                            <span className="font-bold text-[#0B0B0C] tabular-nums">{venueFloors.length}</span> Lantai
+                            <span className="text-neutral-300 mx-1.5">•</span>
+                            <span className="font-bold text-[#0B0B0C] tabular-nums">{totalCapacity}</span> Kursi / Unit
                           </div>
                           <div className="flex items-center gap-3">
                             <button
@@ -5277,14 +5583,14 @@ export default function AdminDashboardPage() {
                                 });
                                 setCinemaModalOpen(true);
                               }}
-                              className="text-xs font-bold text-stone-700 hover:text-[#141414] underline cursor-pointer"
+                              className="text-xs font-bold text-neutral-700 hover:text-[#0B0B0C] underline cursor-pointer"
                             >
                               Edit Lokasi
                             </button>
                             <button
                               type="button"
                               onClick={() => setActiveTab("floor-layout")}
-                              className="text-xs font-bold text-[#D94E32] hover:underline flex items-center gap-1 cursor-pointer"
+                              className="text-xs font-bold text-[#C2410C] hover:underline flex items-center gap-1 cursor-pointer"
                             >
                               <span>Kelola Denah</span>
                               <IconChevronRight className="w-3 h-3" />
@@ -5628,33 +5934,33 @@ export default function AdminDashboardPage() {
             {/* TAB: PENGGUNA & STAF */}
             {activeTab === "users" && dashboardData && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-dashed border-neutral-300">
                   {isAdmin ? (
-                    <div className="flex flex-wrap gap-1 bg-zinc-100 border border-zinc-200/80 rounded-xl p-1 w-fit">
+                    <div className="flex flex-wrap gap-1 bg-white border border-dashed border-neutral-300 rounded-xl p-1 w-fit">
                       <button
                         onClick={() => setUserRoleFilter("ALL")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${userRoleFilter === "ALL" ? "bg-white text-zinc-900 shadow-xs" : "text-zinc-600 hover:text-zinc-900"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${userRoleFilter === "ALL" ? "bg-[#0B0B0C] text-white" : "text-neutral-600 hover:text-[#0B0B0C]"
                           }`}
                       >
                         Semua ({usersRoleCounts.ALL || metrics.totalUsers || usersPagination.totalCount})
                       </button>
                       <button
                         onClick={() => setUserRoleFilter("ADMIN")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${userRoleFilter === "ADMIN" ? "bg-white text-zinc-900 shadow-xs" : "text-zinc-600 hover:text-zinc-900"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${userRoleFilter === "ADMIN" ? "bg-[#0B0B0C] text-white" : "text-neutral-600 hover:text-[#0B0B0C]"
                           }`}
                       >
                         Admin
                       </button>
                       <button
                         onClick={() => setUserRoleFilter("KASIR")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${userRoleFilter === "KASIR" ? "bg-white text-zinc-900 shadow-xs" : "text-zinc-600 hover:text-zinc-900"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${userRoleFilter === "KASIR" ? "bg-[#0B0B0C] text-white" : "text-neutral-600 hover:text-[#0B0B0C]"
                           }`}
                       >
                         Kasir
                       </button>
                       <button
                         onClick={() => setUserRoleFilter("USER")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${userRoleFilter === "USER" ? "bg-white text-zinc-900 shadow-xs" : "text-zinc-600 hover:text-zinc-900"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${userRoleFilter === "USER" ? "bg-[#0B0B0C] text-white" : "text-neutral-600 hover:text-[#0B0B0C]"
                           }`}
                       >
                         User
@@ -5662,9 +5968,9 @@ export default function AdminDashboardPage() {
                     </div>
                   ) : (
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">Akun Kasir</h2>
-                      <span className="text-[11px] text-slate-500">
-                        Kelola akun kasir untuk operasional check-in & reservasi TitikFokus.
+                      <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#0B0B0C]">Akun Kasir</h2>
+                      <span className="text-[11px] text-neutral-500">
+                        Kelola akun kasir untuk operasional check-in &amp; reservasi TitikFokus.
                       </span>
                     </div>
                   )}
@@ -5673,10 +5979,10 @@ export default function AdminDashboardPage() {
                     {(isAdmin || isCinemaOfficer) && (
                       <button
                         onClick={handleExportUsers}
-                        className="px-3.5 py-1.5 bg-white hover:bg-zinc-50 border border-zinc-200/90 text-zinc-700 rounded-xl font-semibold text-xs flex items-center gap-1.5 shadow-2xs hover:border-zinc-300 transition shrink-0"
+                        className="px-3.5 py-2 bg-white hover:bg-[#FAFAFA] border border-neutral-300 text-[#0B0B0C] rounded-xl font-semibold text-xs flex items-center gap-1.5 hover:border-[#0B0B0C] transition shrink-0 cursor-pointer"
                         title="Ekspor Data Pengguna ke Excel (.xlsx)"
                       >
-                        <IconDownload className="w-3.5 h-3.5 text-amber-600" />
+                        <IconDownload className="w-3.5 h-3.5 text-[#C2410C]" />
                         <span className="hidden sm:inline">
                           {isCinemaOfficer ? "Ekspor Kasir (.xlsx)" : "Ekspor Pengguna (.xlsx)"}
                         </span>
@@ -5687,18 +5993,18 @@ export default function AdminDashboardPage() {
                     {(isAdmin || isCinemaOfficer) && (
                       <button
                         onClick={openAddUserModal}
-                        className="px-3.5 py-2 bg-[var(--brand-primary-dark)] hover:bg-[var(--brand-primary-darker)] text-white rounded-xl font-semibold text-xs flex items-center gap-1.5 shadow-xs transition active:scale-95 shrink-0"
+                        className="px-3.5 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition active:scale-95 shrink-0 cursor-pointer"
                       >
-                        <IconPlus className="w-3.5 h-3.5 text-emerald-300" />
+                        <IconPlus className="w-3.5 h-3.5 text-[#F6B93B]" />
                         <span>Tambah Kasir / Admin</span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="border border-zinc-200/90 rounded-2xl overflow-hidden bg-white shadow-xs overflow-x-auto">
+                <div className="border border-dashed border-neutral-300 rounded-2xl overflow-hidden bg-white overflow-x-auto">
                   <table className="w-full text-left">
-                    <thead className="bg-[#121215] border-b border-zinc-800 text-zinc-200 text-[11px] uppercase tracking-wider font-semibold">
+                    <thead className="bg-[#060608] border-b border-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider font-semibold">
                       <tr>
                         <th className="py-3 px-4 font-semibold">Nama</th>
                         <th className="py-3 px-4 font-semibold">Email</th>
@@ -5760,7 +6066,7 @@ export default function AdminDashboardPage() {
                                         <button
                                           type="button"
                                           onClick={() => openEditUserModal(u)}
-                                          className="px-2.5 py-1.5 rounded-lg bg-[var(--brand-primary-soft)] hover:bg-[var(--brand-primary-soft-hover)] text-[var(--brand-primary-dark)] font-semibold text-[11px] inline-flex items-center gap-1 transition"
+                                          className="px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-neutral-300 hover:border-[#0B0B0C] text-[#0B0B0C] font-semibold text-[11px] inline-flex items-center gap-1 transition cursor-pointer"
                                           title="Edit Akun & Reset Password"
                                         >
                                           <IconEdit className="w-3.5 h-3.5" />
@@ -5844,8 +6150,8 @@ export default function AdminDashboardPage() {
             {/* TAB: AUDIT LOG */}
             {activeTab === "audit" && dashboardData && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div className="flex flex-wrap gap-1 bg-zinc-100 border border-zinc-200/80 rounded-xl p-1 w-fit">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-dashed border-neutral-300">
+                  <div className="flex flex-wrap gap-1 bg-white border border-dashed border-neutral-300 rounded-xl p-1 w-fit">
                     {[
                       { id: "ALL", label: `Semua (${auditPagination.totalCount})` },
                       { id: "INSERT", label: "INSERT" },
@@ -5857,9 +6163,9 @@ export default function AdminDashboardPage() {
                         key={opt.id}
                         type="button"
                         onClick={() => setAuditActionFilter(opt.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${auditActionFilter === opt.id
-                          ? "bg-white text-zinc-900 shadow-xs"
-                          : "text-zinc-600 hover:text-zinc-900"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${auditActionFilter === opt.id
+                          ? "bg-[#0B0B0C] text-white"
+                          : "text-neutral-600 hover:text-[#0B0B0C]"
                           }`}
                       >
                         {opt.label}
@@ -5874,28 +6180,28 @@ export default function AdminDashboardPage() {
                         value={auditSearch}
                         onChange={(e) => setAuditSearch(e.target.value)}
                         placeholder="Cari tabel atau operator..."
-                        className="px-3 py-2 pl-8 border border-zinc-200 rounded-xl text-xs w-full sm:w-56 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
+                        className="px-3 py-2 pl-8 border border-neutral-300 rounded-xl text-xs w-full sm:w-56 focus:outline-none focus:border-[#0B0B0C] bg-white"
                       />
-                      <IconSearch className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2.5" />
+                      <IconSearch className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
                     </div>
 
                     <button
                       type="button"
                       onClick={handleExportAuditLogs}
                       disabled={auditLoading || auditPagination.totalCount === 0}
-                      className="px-3.5 py-2 bg-white hover:bg-zinc-50 border border-zinc-200/90 text-zinc-700 rounded-xl font-semibold text-xs flex items-center gap-1.5 shadow-2xs hover:border-zinc-300 transition shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="px-3.5 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                       title="Ekspor Audit Log ke Excel (.xlsx)"
                     >
-                      <IconDownload className="w-3.5 h-3.5 text-amber-600" />
+                      <IconDownload className="w-3.5 h-3.5 text-[#F6B93B]" />
                       <span className="hidden sm:inline">Ekspor Audit (.xlsx)</span>
                       <span className="sm:hidden">.xlsx</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="border border-zinc-200/90 rounded-2xl overflow-hidden bg-white shadow-xs overflow-x-auto">
+                <div className="border border-dashed border-neutral-300 rounded-2xl overflow-hidden bg-white overflow-x-auto">
                   <table className="w-full text-left">
-                    <thead className="bg-[#121215] border-b border-zinc-800 text-zinc-200 text-[11px] uppercase tracking-wider font-semibold">
+                    <thead className="bg-[#060608] border-b border-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider font-semibold">
                       <tr>
                         <th className="py-3 px-4 font-semibold">Tabel</th>
                         <th className="py-3 px-4 font-semibold">Aksi</th>
@@ -6075,7 +6381,7 @@ export default function AdminDashboardPage() {
                         placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
                       />
                       <p className="mt-1 text-[10px] text-slate-400">
-                        Opsional — dipakai untuk tombol &ldquo;Lihat trailer&rdquo; di landing page &amp; detail film.
+                        Opsional - dipakai untuk tombol &ldquo;Lihat trailer&rdquo; di landing page &amp; detail film.
                       </p>
                     </div>
 
@@ -6241,19 +6547,19 @@ export default function AdminDashboardPage() {
             {/* EDIT SINGLE LOCATION MODAL (ADMIN ONLY) */}
             {cinemaModalOpen && (
               <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-                <div className="bg-white border border-stone-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-                  <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+                <div className="bg-white border border-dashed border-neutral-300 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+                  <div className="flex justify-between items-center pb-2 border-b border-neutral-100">
                     <div>
-                      <h3 className="font-bold text-[#141414] text-sm">
+                      <h3 className="font-bold text-[#0B0B0C] text-sm">
                         Edit Profil Lokasi TitikFokus
                       </h3>
-                      <p className="text-[11px] text-stone-500">
+                      <p className="text-[11px] text-neutral-500">
                         Perbarui nama, kota, alamat, jam operasional, dan fasilitas lokasi utama.
                       </p>
                     </div>
                     <button
                       onClick={() => setCinemaModalOpen(false)}
-                      className="p-1 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+                      className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                       aria-label="Tutup modal"
                     >
                       <IconClose className="w-4 h-4" />
@@ -6262,7 +6568,7 @@ export default function AdminDashboardPage() {
 
                   <form onSubmit={handleAddCinema} className="space-y-3.5">
                     <div>
-                      <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                      <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                         Nama Lokasi
                       </label>
                       <input
@@ -6271,13 +6577,13 @@ export default function AdminDashboardPage() {
                         placeholder="Contoh: TitikFokus Hub SCBD"
                         value={cinemaForm.name}
                         onChange={(e) => setCinemaForm((prev) => ({ ...prev, name: e.target.value }))}
-                        className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#D94E32] bg-[#FDF8F3]/50"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs focus:outline-none focus:border-[#0B0B0C] bg-[#FAFAFA]"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                        <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                           Kota
                         </label>
                         <input
@@ -6286,11 +6592,11 @@ export default function AdminDashboardPage() {
                           placeholder="JAKARTA"
                           value={cinemaForm.city}
                           onChange={(e) => setCinemaForm((prev) => ({ ...prev, city: e.target.value.toUpperCase() }))}
-                          className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#D94E32] bg-white"
+                          className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs focus:outline-none focus:border-[#0B0B0C] bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                        <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                           Jam Operasional
                         </label>
                         <input
@@ -6298,13 +6604,13 @@ export default function AdminDashboardPage() {
                           placeholder="08:00 - 24:00 WIB"
                           value={cinemaForm.openHours || ""}
                           onChange={(e) => setCinemaForm((prev) => ({ ...prev, openHours: e.target.value }))}
-                          className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#D94E32] bg-white"
+                          className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs focus:outline-none focus:border-[#0B0B0C] bg-white"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                      <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                         Alamat Lengkap
                       </label>
                       <textarea
@@ -6313,12 +6619,12 @@ export default function AdminDashboardPage() {
                         placeholder="Contoh: Jl. Jenderal Sudirman Kav. 52, SCBD, Jakarta Selatan"
                         value={cinemaForm.address}
                         onChange={(e) => setCinemaForm((prev) => ({ ...prev, address: e.target.value }))}
-                        className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#D94E32] bg-[#FDF8F3]/50"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs focus:outline-none focus:border-[#0B0B0C] bg-[#FAFAFA]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                      <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                         Fasilitas (pisahkan dengan koma)
                       </label>
                       <input
@@ -6326,7 +6632,7 @@ export default function AdminDashboardPage() {
                         placeholder="High Speed WiFi 1Gbps, Free Flow, Power Outlet, Musholla"
                         value={cinemaForm.facilities || ""}
                         onChange={(e) => setCinemaForm((prev) => ({ ...prev, facilities: e.target.value }))}
-                        className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#D94E32] bg-[#FDF8F3]/50"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs focus:outline-none focus:border-[#0B0B0C] bg-[#FAFAFA]"
                       />
                     </div>
 
@@ -6334,14 +6640,14 @@ export default function AdminDashboardPage() {
                       <button
                         type="button"
                         onClick={() => setCinemaModalOpen(false)}
-                        className="px-3.5 py-2 border border-stone-200 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer"
+                        className="px-3.5 py-2 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition cursor-pointer"
                       >
                         Batal
                       </button>
                       <button
                         type="submit"
                         disabled={isSubmittingCinema}
-                        className="px-4 py-2 bg-[#D94E32] hover:bg-[#c44228] text-white rounded-xl text-xs font-bold disabled:opacity-50 transition cursor-pointer"
+                        className="px-4 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl text-xs font-bold disabled:opacity-50 transition cursor-pointer"
                       >
                         {isSubmittingCinema
                           ? "Menyimpan..."
@@ -6356,10 +6662,10 @@ export default function AdminDashboardPage() {
             {/* ADD / EDIT USER / STAFF MODAL (Admin -> All Users/Staff, Admin Cabang -> Kasir) */}
             {userModalOpen && (isAdmin || isCinemaOfficer) && (
               <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-                <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
-                  <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                <div className="bg-white border border-dashed border-neutral-300 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+                  <div className="flex justify-between items-center pb-2 border-b border-neutral-100">
                     <div>
-                      <h3 className="font-bold text-slate-900 text-sm">
+                      <h3 className="font-bold text-[#0B0B0C] text-sm">
                         {editingUserId
                           ? isCinemaOfficer
                             ? "Edit Akun Kasir"
@@ -6368,7 +6674,7 @@ export default function AdminDashboardPage() {
                             ? "Tambah Akun Kasir"
                             : "Tambah Akun Pengguna"}
                       </h3>
-                      <span className="text-[11px] text-slate-500 block mt-0.5">
+                      <span className="text-[11px] text-neutral-500 block mt-0.5">
                         {editingUserId
                           ? "Perbarui profil, role, atau atur password baru untuk akun ini."
                           : isCinemaOfficer
@@ -6381,7 +6687,7 @@ export default function AdminDashboardPage() {
                         setUserModalOpen(false);
                         setEditingUserId(null);
                       }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                      className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                     >
                       <IconClose className="w-4 h-4" />
                     </button>
@@ -6389,44 +6695,44 @@ export default function AdminDashboardPage() {
 
                   <form onSubmit={handleSaveUser} className="space-y-3 text-xs">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">Nama Lengkap</label>
                       <input
                         type="text"
                         placeholder="Contoh: Rina Kasir"
                         value={userForm.name}
                         onChange={(e) => setUserForm((prev) => ({ ...prev, name: e.target.value }))}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:outline-none focus:border-[#0B0B0C]"
                         required
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Email</label>
+                        <label className="block text-[11px] font-semibold text-neutral-700 mb-1">Email</label>
                         <input
                           type="email"
                           placeholder={`staff@${BRAND_SLUG}.id`}
                           value={userForm.email}
                           onChange={(e) => setUserForm((prev) => ({ ...prev, email: e.target.value }))}
-                          className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                          className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:outline-none focus:border-[#0B0B0C]"
                           required
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">No. Telepon</label>
+                        <label className="block text-[11px] font-semibold text-neutral-700 mb-1">No. Telepon</label>
                         <input
                           type="tel"
                           placeholder="081234567890"
                           value={userForm.phoneNumber}
                           onChange={(e) => setUserForm((prev) => ({ ...prev, phoneNumber: e.target.value }))}
-                          className="w-full px-3 py-2 border border-slate-200 rounded-xl tabular-nums focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                          className="w-full px-3 py-2 border border-neutral-300 rounded-xl tabular-nums focus:outline-none focus:border-[#0B0B0C]"
                           required
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                         {editingUserId ? "Password Baru (Opsional)" : "Password Login"}
                       </label>
                       <input
@@ -6438,26 +6744,26 @@ export default function AdminDashboardPage() {
                         }
                         value={userForm.password}
                         onChange={(e) => setUserForm((prev) => ({ ...prev, password: e.target.value }))}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:outline-none focus:border-[#0B0B0C]"
                         required={!editingUserId}
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Role Akun</label>
+                        <label className="block text-[11px] font-semibold text-neutral-700 mb-1">Role Akun</label>
                         {isCinemaOfficer ? (
                           <input
                             type="text"
                             value="Kasir Cabang"
                             disabled
-                            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-600 font-semibold"
+                            className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-[#FAFAFA] text-neutral-600 font-semibold"
                           />
                         ) : (
                           <select
                             value={userForm.role}
                             onChange={(e) => setUserForm((prev) => ({ ...prev, role: e.target.value }))}
-                            className="w-full px-2.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                            className="w-full px-2.5 py-2 border border-neutral-300 rounded-xl bg-white focus:outline-none focus:border-[#0B0B0C]"
                           >
                             <option value="KASIR">Kasir</option>
                             <option value="ADMIN">Admin</option>
@@ -6468,7 +6774,7 @@ export default function AdminDashboardPage() {
 
                       {userForm.role !== "ADMIN" && userForm.role !== "USER" && (
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi TitikFokus</label>
+                          <label className="block text-[11px] font-semibold text-neutral-700 mb-1">Lokasi TitikFokus</label>
                           {isCinemaOfficer && currentUser?.cinemaId ? (
                             <input
                               type="text"
@@ -6477,13 +6783,13 @@ export default function AdminDashboardPage() {
                                 "Cabang Anda"
                               }
                               disabled
-                              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-600 font-semibold truncate"
+                              className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-[#FAFAFA] text-neutral-600 font-semibold truncate"
                             />
                           ) : (
                             <select
                               value={userForm.cinemaId}
                               onChange={(e) => setUserForm((prev) => ({ ...prev, cinemaId: e.target.value }))}
-                              className="w-full px-2.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-[var(--brand-primary-dark)]"
+                              className="w-full px-2.5 py-2 border border-neutral-300 rounded-xl bg-white focus:outline-none focus:border-[#0B0B0C]"
                               required
                             >
                               {dashboardData?.cinemas?.map((c) => (
@@ -6501,14 +6807,14 @@ export default function AdminDashboardPage() {
                       <button
                         type="button"
                         onClick={() => setUserModalOpen(false)}
-                        className="px-3.5 py-2 border border-slate-200 rounded-xl font-semibold text-slate-700 hover:bg-slate-50"
+                        className="px-3.5 py-2 border border-neutral-300 rounded-xl font-semibold text-neutral-700 hover:bg-[#FAFAFA] cursor-pointer"
                       >
                         Batal
                       </button>
                       <button
                         type="submit"
                         disabled={isSubmittingUser}
-                        className="px-4 py-2 bg-[var(--brand-primary-dark)] hover:bg-[var(--brand-primary-darker)] text-white rounded-xl font-bold disabled:opacity-50"
+                        className="px-4 py-2 bg-[#0B0B0C] hover:bg-[#DF4A26] text-white rounded-xl font-bold disabled:opacity-50 transition cursor-pointer"
                       >
                         {isSubmittingUser ? "Menyimpan..." : isCinemaOfficer ? "Simpan Akun Kasir" : "Simpan Akun"}
                       </button>

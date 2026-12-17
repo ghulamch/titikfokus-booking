@@ -31,8 +31,10 @@ export async function GET(request) {
            bd.desk_id,
            bd.desk_status,
            bd.checked_in_at,
+           b.id AS booking_id,
            b.booking_code,
            b.status AS booking_status,
+           COALESCE(b.duration_hours, 1)::int AS duration_hours,
            COALESCE(u.name, 'Tamu') AS customer_name,
            TO_CHAR(COALESCE(bd.booking_date, b.booking_date, ts.slot_date), 'YYYY-MM-DD') AS booking_date,
            TO_CHAR(COALESCE(bd.start_time, b.start_time, ts.start_time), 'HH24:MI') AS start_time,
@@ -52,9 +54,11 @@ export async function GET(request) {
       const did = Number(row.desk_id);
       if (!sessionsByDesk.has(did)) sessionsByDesk.set(did, []);
       sessionsByDesk.get(did).push({
+        booking_id: row.booking_id,
         booking_code: row.booking_code,
         customer_name: row.customer_name,
         desk_status: row.desk_status,
+        duration_hours: Number(row.duration_hours || 1),
         booking_date: row.booking_date,
         start_time: row.start_time,
         end_time: row.end_time,

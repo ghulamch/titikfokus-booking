@@ -22,14 +22,14 @@ export function MobileBottomNav({ active = "home" }) {
   }, []);
 
   const itemClass = (key) =>
-    `flex flex-col items-center justify-center gap-1 py-1 transition ${
-      active === key ? "text-[var(--brand-primary)]" : "text-slate-600 hover:text-slate-900"
+    `flex flex-col items-center justify-center gap-1 min-h-[44px] py-1 transition ${
+      active === key ? "text-[#DF4A26] font-bold" : "text-neutral-600 hover:text-[#111111]"
     }`;
 
   return (
     <nav
       aria-label="Navigasi Mobile"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 py-1"
     >
       <div className="grid grid-cols-3 items-center text-[10px] font-semibold">
         <button

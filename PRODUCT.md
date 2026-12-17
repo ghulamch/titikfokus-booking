@@ -8,41 +8,28 @@ web
 
 ## Users
 
-- **Moviegoers (Primary):** Individuals, couples, families, and friend groups looking for entertainment. Their primary job is discovering movies currently showing or coming soon, selecting convenient showtimes and theater locations, choosing seats with spatial confidence on an interactive auditorium map, and completing ticket purchases to receive digital tickets with QR codes.
-- **Cinema Operations / Managers (Secondary):** Cinema staff who manage movie schedules across auditoriums, configure seating layouts and tiers, monitor occupancy rates, and maintain ticket pricing.
+- **Pelanggan Coworking (Primary):** Mahasiswa, pekerja jarak jauh (remote workers), dan kelompok diskusi di Tuban yang memesan meja kerja per jam (`INDIVIDUAL_DESK` atau `GROUP_DESK`) lintas Lantai 1 dan Lantai 2 melalui denah interaktif, membayar secara digital, dan check-in menggunakan QR Code.
+- **Kasir & Administrator (Secondary):** Petugas resepsionis (`KASIR`) yang melayani transaksi POS walk-in, memantau sisa durasi sewa secara real-time, dan memindai QR Check-In; serta pengelola (`ADMIN`) yang mengatur denah lantai, tarif kategori meja, kanal PayBridge, pengguna, branding (termasuk logo web), ekspor laporan Excel, dan Audit Log.
 
 ## Product Purpose
 
-A modern multiplex cinema ticketing and theater management web application. It eliminates friction from the movie discovery and booking experience with fast schedule browsing, intuitive visual seat selection, and clear digital ticketing, while giving cinema staff straightforward tools to manage screenings and auditoriums.
+Sistem informasi reservasi working space berbasis web untuk operasional Single-Tenant Hub Studyholic Tuban (**TitikFokus**). Menghilangkan risiko bentrokan jadwal (double booking) melalui penguncian slot 10 menit dan integrasi penuh antara pemesanan daring pelanggan dan transaksi walk-in kasir.
 
 ## Positioning
 
-A dedicated multiplex ticketing platform tailored for multi-hall cinema experiences. Unlike generic ticketing tools, it centers on spatial cinema fidelity—auditorium layout geometry, tier-based viewing experiences (Regular, IMAX, VIP/Premiere, 3D), and real-time seat reservation locks backed by PostgreSQL.
+Platform reservasi ruang kerja tunggal (single-tenant hub) berbasis denah grid interaktif lintas lantai dengan tarif flat per kategori meja, poin loyalitas Rupiah (cashback 10%), pembayaran QRIS/VA via PayBridge, dan pengiriman invoice email otomatis.
 
 ## Operating Context
 
-- **Consumer Environment:** Web browsers on mobile smartphones (browsing on the go or outside the cinema hall) and desktop displays (home or office planning).
-- **Physical Integration:** Digital ticket presentation on mobile screens scanned at auditorium entrance turnstiles or by ushers.
-- **Backend & Data:** PostgreSQL database (hosted via Supabase) handling transactional seat reservations, scheduling, and theater layout data.
+- **Consumer Environment:** Browser seluler dan desktop dengan tata letak responsif dan keterbacaan kontras tinggi.
+- **Physical Integration:** QR Check-In pelanggan dipindai di meja resepsionis pada panel `/admin` (tab Check-In QR).
+- **Backend & Data:** PostgreSQL (Supabase) dengan 16 tabel relasional aktif.
 
 ## Capabilities and Constraints
 
 - **Confirmed Capabilities:**
-  - Movie catalog display with metadata (synopsis, genre, duration, age rating, poster, trailer).
-  - Showtime scheduling across multiple auditoriums/halls.
-  - Multi-tier hall configurations (Regular, IMAX, VIP/Premiere, 3D).
-  - Interactive auditorium seating map with real-time availability and visual tier indicators.
-  - Ticket checkout flow and digital ticket generation with QR code.
-  - Admin management dashboard for managing movies, schedules, hall layouts, and pricing.
-- **Technical Stack:** Next.js 16 (App Router), React 19, Tailwind CSS v4, PostgreSQL (`pg` client connecting to Supabase).
-- **Open / Undecided Decisions:**
-  - Payment gateway provider (e.g. Midtrans, Stripe, or simulated checkout).
-  - Concession/F&B add-on ordering during ticket checkout.
-  - User accounts & loyalty points vs. guest checkout.
-
-## Product Principles
-
-1. **Spatial Clarity First:** The seat selection map is the emotional heart of cinema ticketing; it must be intuitive, legible across screen sizes, and clearly communicate screen orientation and seat comfort tiers.
-2. **Zero-Friction Path to Showtime:** Keep the path from choosing a movie to holding a ticket minimal—no unnecessary account hurdles or multi-step distractions during checkout.
-3. **Operational Accuracy:** Screenings, pricing rules, and seat states must be strictly consistent and prevent race conditions or double-bookings.
-4. **Responsive Dignity:** Provide an equally polished, fast-loading experience on a low-latency mobile device outside the theater as on a large desktop monitor.
+  - Denah meja interaktif Lantai 1 & Lantai 2 dengan status real-time dan kunci sementara 10 menit (`desk_locks`).
+  - Pembayaran QRIS & Virtual Account via PayBridge serta penukaran saldo poin Rupiah (`point_transactions`).
+  - Pengiriman invoice HTML otomatis ke email pengguna setelah transaksi `PAID`.
+  - Panel terpadu satu pintu (`/login`) untuk peran `USER`, `KASIR`, dan `ADMIN`.
+- **Technical Stack:** Next.js 16 (App Router), React 19, Tailwind CSS v4, PostgreSQL (`pg`), PayBridge, Nodemailer, ExcelJS.

@@ -75,7 +75,7 @@ export async function POST(request) {
       tableName: "brand_settings",
       recordId: 1,
       actionType: "UPDATE",
-      oldValues: { logoUrl: current.logoUrl || "/logo_titikfokus.svg" },
+      oldValues: { logoUrl: current.logoUrl || "/logo_selasar.png" },
       newValues: { logoUrl, provider },
       changedBy: user.name || user.email || "Admin",
     });

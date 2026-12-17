@@ -65,7 +65,7 @@ export function AdminPricingTab({ userRole, showToast }) {
 
   if (loading) {
     return (
-      <div className="rounded-2xl bg-white border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+      <div className="rounded-2xl bg-white border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
         Memuat pengaturan harga...
       </div>
     );
@@ -73,12 +73,15 @@ export function AdminPricingTab({ userRole, showToast }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-white border border-zinc-200 p-5 space-y-4 shadow-2xs">
-        <div>
-          <h3 className="text-sm font-bold text-zinc-900">
+      <div className="rounded-2xl bg-white border border-dashed border-neutral-300 p-5 space-y-4">
+        <div className="border-b border-dashed border-neutral-200 pb-3">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+            Tarif &amp; Kategori Ruang
+          </p>
+          <h3 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#0B0B0C]">
             Tarif Tambahan Tier Meja Per Zona
           </h3>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-neutral-500 mt-0.5">
             Tarif dasar berlaku flat setiap hari (tanpa perbedaan weekday/weekend). Sesuaikan tambahan tarif untuk meja VIP Pod atau Private/Couple Desk di bawah ini.
           </p>
         </div>
@@ -87,20 +90,20 @@ export function AdminPricingTab({ userRole, showToast }) {
           {rooms.map((rm) => (
             <div
               key={rm.id}
-              className="rounded-2xl border border-zinc-200 p-4 space-y-3 bg-zinc-50/40"
+              className="rounded-2xl border border-dashed border-neutral-300 p-4 space-y-3 bg-[#FAFAFA]"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-[var(--brand-primary-dark)]">
-                    {rm.venue_name || "Studyholic Tuban"} • {rm.room_type || "OPEN_DESK"}
+                  <span className="text-[10px] font-bold uppercase text-[#C2410C]">
+                    {rm.venue_name || "TitikFokus Hub"} • {rm.room_type || "OPEN_DESK"}
                   </span>
-                  <h4 className="text-sm font-extrabold text-zinc-900">{rm.name}</h4>
+                  <h4 className="text-sm font-extrabold text-[#0B0B0C]">{rm.name}</h4>
                 </div>
                 <button
                   type="button"
                   disabled={savingRoomId === rm.id}
                   onClick={() => saveRoomPricing(rm)}
-                  className="rounded-xl bg-[var(--brand-primary-dark)] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[var(--brand-primary-darker)] disabled:opacity-50"
+                  className="rounded-xl bg-[#0B0B0C] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#DF4A26] disabled:opacity-50 transition cursor-pointer"
                 >
                   {savingRoomId === rm.id ? "Menyimpan..." : "Simpan"}
                 </button>
@@ -108,7 +111,7 @@ export function AdminPricingTab({ userRole, showToast }) {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] font-semibold text-amber-700 mb-1">
+                  <label className="block text-[10px] font-semibold text-amber-800 mb-1">
                     + Meja VIP / Pod (Rp)
                   </label>
                   <input
@@ -117,11 +120,11 @@ export function AdminPricingTab({ userRole, showToast }) {
                     step={5000}
                     value={rm.vip_surcharge ?? 15000}
                     onChange={(e) => updateRoomField(rm.id, "vip_surcharge", e.target.value)}
-                    className="w-full rounded-lg border border-amber-200 bg-amber-50/40 px-2.5 py-1.5 text-xs font-bold tabular-nums"
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums focus:outline-none focus:border-[#0B0B0C]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-purple-700 mb-1">
+                  <label className="block text-[10px] font-semibold text-[#C2410C] mb-1">
                     + Private / Couple Desk (Rp)
                   </label>
                   <input
@@ -130,7 +133,7 @@ export function AdminPricingTab({ userRole, showToast }) {
                     step={5000}
                     value={rm.sweetbox_surcharge ?? 20000}
                     onChange={(e) => updateRoomField(rm.id, "sweetbox_surcharge", e.target.value)}
-                    className="w-full rounded-lg border border-purple-200 bg-purple-50/40 px-2.5 py-1.5 text-xs font-bold tabular-nums"
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums focus:outline-none focus:border-[#0B0B0C]"
                   />
                 </div>
               </div>

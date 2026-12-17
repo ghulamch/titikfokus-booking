@@ -64,7 +64,7 @@ export function DeskChairVisual({
 
   if (cat === "ENTRANCE") {
     return (
-      <svg viewBox="0 0 44 40" className="w-10 h-9 shrink-0 text-stone-700" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <svg viewBox="0 0 44 40" className="w-10 h-9 shrink-0 text-neutral-700" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M19 6h15v28H19" strokeLinecap="round" strokeLinejoin="round" />
         <path d="M6 20h17m0 0l-5-5m5 5l-5 5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -101,10 +101,10 @@ export function DeskChairVisual({
   }
 
   const base = CAT_PALETTE[cat] || CAT_PALETTE.INDIVIDUAL_DESK;
-  const deskFill = booked ? "#E7E5E4" : selected ? "#D94E32" : base.fill;
-  const chairFill = booked ? "#D6D3D1" : selected ? "#B93B22" : base.chair;
-  const stroke = booked ? "#A8A29E" : selected ? "#992B15" : base.stroke;
-  const textColor = booked ? "#78716C" : selected ? "#FFFFFF" : base.text;
+  const deskFill = booked ? "#E5E7EB" : selected ? "#DF4A26" : base.fill;
+  const chairFill = booked ? "#D1D5DB" : selected ? "#B83819" : base.chair;
+  const stroke = booked ? "#9CA3AF" : selected ? "#0B0B0C" : base.stroke;
+  const textColor = booked ? "#6B7280" : selected ? "#FFFFFF" : base.text;
 
   if (cat === "GROUP_DESK") {
     const grpTextPos =
@@ -129,18 +129,18 @@ export function DeskChairVisual({
   if (cat === "STUDY_ROOM") {
     return (
       <div
-        className={`w-full h-full rounded-xl border-2 p-2 flex flex-col items-center justify-center relative overflow-hidden transition ${
+        className={`w-full h-full rounded-lg border-2 p-2 flex flex-col items-center justify-center relative overflow-hidden transition ${
           booked
-            ? "border-stone-300 bg-stone-200/80 text-stone-500"
+            ? "border-neutral-300 bg-neutral-200/80 text-neutral-500"
             : selected
-              ? "border-[#992B15] bg-[#D94E32] text-white shadow-md"
+              ? "border-[#0B0B0C] bg-[#DF4A26] text-white shadow-md"
               : "border-emerald-600 bg-emerald-50/90 text-emerald-950"
         }`}
       >
         {/* Door swing indicator */}
         <span
           className={`absolute bottom-0 left-2 w-4 h-1 rounded-t-full ${
-            booked ? "bg-stone-400" : selected ? "bg-white/70" : "bg-emerald-600"
+            booked ? "bg-neutral-400" : selected ? "bg-white/70" : "bg-emerald-600"
           }`}
         />
         <svg viewBox="0 0 64 36" className="w-12 h-7 shrink-0 opacity-90" fill="none" aria-hidden="true">
@@ -155,18 +155,18 @@ export function DeskChairVisual({
   if (cat === "COLLABORATE_ROOM") {
     return (
       <div
-        className={`w-full h-full rounded-xl border-2 p-2 flex flex-col items-center justify-center relative overflow-hidden transition ${
+        className={`w-full h-full rounded-lg border-2 p-2 flex flex-col items-center justify-center relative overflow-hidden transition ${
           booked
-            ? "border-stone-300 bg-stone-200/80 text-stone-500"
+            ? "border-neutral-300 bg-neutral-200/80 text-neutral-500"
             : selected
-              ? "border-[#992B15] bg-[#D94E32] text-white shadow-md"
+              ? "border-[#0B0B0C] bg-[#DF4A26] text-white shadow-md"
               : "border-rose-500 bg-rose-50/90 text-rose-950"
         }`}
       >
         {/* Double door swing indicator */}
         <span
           className={`absolute bottom-0 left-3 w-6 h-1 rounded-t-full ${
-            booked ? "bg-stone-400" : selected ? "bg-white/70" : "bg-rose-500"
+            booked ? "bg-neutral-400" : selected ? "bg-white/70" : "bg-rose-500"
           }`}
         />
         <svg viewBox="0 0 76 42" className="w-14 h-8 shrink-0 opacity-90" fill="none" aria-hidden="true">

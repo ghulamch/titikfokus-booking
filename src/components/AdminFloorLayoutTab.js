@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { exportFloorInventoryExcel } from "@/lib/excel-export";
 import { DeskChairVisual, isFacilityCategory } from "@/components/DeskChairVisual";
 
 const CATEGORY_META = {
@@ -25,8 +26,8 @@ const CATEGORY_META = {
     short: "WC",
     defaultPrice: 0,
     isFacility: true,
-    bg: "bg-slate-100 border-slate-400 border-dashed text-slate-800",
-    dot: "bg-slate-500",
+    bg: "bg-neutral-100 border-neutral-400 border-dashed text-neutral-800",
+    dot: "bg-neutral-500",
     prefix: "WC",
   },
   STAIRS: {
@@ -34,8 +35,8 @@ const CATEGORY_META = {
     short: "TANGGA",
     defaultPrice: 0,
     isFacility: true,
-    bg: "bg-slate-100 border-slate-400 border-dashed text-slate-800",
-    dot: "bg-slate-500",
+    bg: "bg-neutral-100 border-neutral-400 border-dashed text-neutral-800",
+    dot: "bg-neutral-500",
     prefix: "TANGGA",
   },
   ELEVATOR: {
@@ -43,8 +44,8 @@ const CATEGORY_META = {
     short: "LIFT",
     defaultPrice: 0,
     isFacility: true,
-    bg: "bg-slate-100 border-slate-400 border-dashed text-slate-800",
-    dot: "bg-slate-500",
+    bg: "bg-neutral-100 border-neutral-400 border-dashed text-neutral-800",
+    dot: "bg-neutral-500",
     prefix: "LIFT",
   },
   ENTRANCE: {
@@ -52,8 +53,8 @@ const CATEGORY_META = {
     short: "MASUK",
     defaultPrice: 0,
     isFacility: true,
-    bg: "bg-stone-100 border-stone-400 border-dashed text-stone-800",
-    dot: "bg-stone-600",
+    bg: "bg-neutral-100 border-neutral-400 border-dashed text-neutral-800",
+    dot: "bg-neutral-600",
     prefix: "MASUK",
   },
   PANTRY: {
@@ -79,8 +80,8 @@ const CATEGORY_META = {
     short: "PRINT",
     defaultPrice: 0,
     isFacility: true,
-    bg: "bg-slate-100 border-slate-400 border-dashed text-slate-800",
-    dot: "bg-slate-500",
+    bg: "bg-neutral-100 border-neutral-400 border-dashed text-neutral-800",
+    dot: "bg-neutral-500",
     prefix: "PRINT",
   },
 };
@@ -109,6 +110,7 @@ export default function AdminFloorLayoutTab() {
   const [showEditFloor, setShowEditFloor] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exportingInventory, setExportingInventory] = useState(false);
   const [toast, setToast] = useState({ type: "", text: "" });
 
   const loadFloors = async (keepFloorId = null) => {
@@ -433,26 +435,49 @@ export default function AdminFloorLayoutTab() {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-sm text-slate-500">Memuat builder denah lantai...</div>;
+    return <div className="p-8 text-center text-sm text-neutral-500">Memuat builder denah lantai...</div>;
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-neutral-300 bg-white p-5">
         <div>
-          <h2 className="text-lg font-extrabold text-slate-900">Builder Denah Lantai & Posisi Meja</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+            Floor Layout Architect
+          </p>
+          <h2 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B0B0C]">Builder Denah Lantai &amp; Posisi Meja</h2>
+          <p className="text-xs text-neutral-500 mt-0.5">
             Gambar posisi meja/ruangan per lantai secara manual, tentukan nomor kursi, kategori, dan harga per jam.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSaveLayout}
-          disabled={saving}
-          className="rounded-xl bg-[#D94E32] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#c44228] disabled:opacity-50 transition cursor-pointer"
-        >
-          {saving ? "Menyimpan..." : "Simpan Denah Lantai"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={exportingInventory}
+            onClick={async () => {
+              setExportingInventory(true);
+              try {
+                await exportFloorInventoryExcel({ floorId: selectedFloorId || undefined });
+                setToast({ type: "ok", text: "Inventaris meja & denah berhasil diekspor ke Excel (.xlsx)." });
+              } catch (err) {
+                setToast({ type: "error", text: err?.message || "Gagal mengekspor inventaris." });
+              } finally {
+                setExportingInventory(false);
+              }
+            }}
+            className="rounded-xl border border-[#0B0B0C] bg-white px-4 py-2.5 text-xs font-bold text-[#0B0B0C] hover:bg-[#0B0B0C] hover:text-white disabled:opacity-50 transition cursor-pointer"
+          >
+            {exportingInventory ? "Menyiapkan Excel..." : "Ekspor Inventaris (.xlsx)"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveLayout}
+            disabled={saving}
+            className="rounded-xl bg-[#0B0B0C] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#DF4A26] disabled:opacity-50 transition cursor-pointer"
+          >
+            {saving ? "Menyimpan..." : "Simpan Denah Lantai"}
+          </button>
+        </div>
       </div>
 
       {toast.text && (
@@ -468,7 +493,7 @@ export default function AdminFloorLayoutTab() {
       )}
 
       {/* Floor Selector + Rename/Delete + Add Floor */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+      <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             {floors.map((fl) => (
@@ -478,8 +503,8 @@ export default function AdminFloorLayoutTab() {
                 onClick={() => handleSelectFloor(fl)}
                 className={`rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
                   Number(fl.id) === Number(selectedFloorId)
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    ? "bg-[#0B0B0C] text-white"
+                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
                 }`}
               >
                 {fl.name} ({fl.desks?.length || 0} unit)
@@ -494,8 +519,8 @@ export default function AdminFloorLayoutTab() {
                 }}
                 className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                   showEditFloor
-                    ? "border-[#D94E32] bg-[#D94E32]/10 text-[#D94E32]"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "border-[#DF4A26] bg-[#DF4A26]/10 text-[#C2410C]"
+                    : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                 }`}
               >
                 {showEditFloor ? "Tutup Ubah" : "Ubah Lantai"}
@@ -509,7 +534,7 @@ export default function AdminFloorLayoutTab() {
               value={newFloorName}
               onChange={(e) => setNewFloorName(e.target.value)}
               placeholder={`Nama lantai baru (mis: Lantai ${floors.length + 1})`}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 w-52"
+              className="rounded-xl border border-neutral-300 px-3 py-2 text-xs text-[#0B0B0C] w-52 focus:outline-none focus:border-[#0B0B0C]"
             />
             <input
               type="number"
@@ -517,13 +542,13 @@ export default function AdminFloorLayoutTab() {
               max={20}
               value={newFloorNumber}
               onChange={(e) => setNewFloorNumber(e.target.value)}
-              className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-800 w-16"
+              className="rounded-xl border border-neutral-300 px-2.5 py-2 text-xs text-[#0B0B0C] w-16 focus:outline-none focus:border-[#0B0B0C]"
               title="Nomor Lantai"
             />
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              className="rounded-xl bg-[#0B0B0C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#DF4A26] disabled:opacity-50 transition cursor-pointer"
             >
               + Tambah Lantai
             </button>
@@ -531,7 +556,7 @@ export default function AdminFloorLayoutTab() {
         </div>
 
         {currentFloor && showEditFloor && (
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-100">
             <form
               onSubmit={async (e) => {
                 await handleRenameFloor(e);
@@ -539,18 +564,18 @@ export default function AdminFloorLayoutTab() {
               }}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="text-[11px] font-bold text-slate-500">Ubah Nama Lantai Aktif:</span>
+              <span className="text-[11px] font-bold text-neutral-500">Ubah Nama Lantai Aktif:</span>
               <input
                 type="text"
                 value={editFloorName}
                 onChange={(e) => setEditFloorName(e.target.value)}
                 placeholder="Nama lantai (mis: Lantai 1)"
-                className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-900 w-52"
+                className="rounded-xl border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-[#0B0B0C] w-52"
               />
               <button
                 type="submit"
                 disabled={saving || !editFloorName.trim()}
-                className="rounded-xl bg-slate-100 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-200 disabled:opacity-50 cursor-pointer"
+                className="rounded-xl bg-neutral-100 border border-neutral-300 px-3 py-1.5 text-xs font-bold text-[#0B0B0C] hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
               >
                 Simpan Nama
               </button>
@@ -566,7 +591,7 @@ export default function AdminFloorLayoutTab() {
                 }}
                 className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
               >
-                Hapus Lantai "{currentFloor.name}"
+                Hapus Lantai &ldquo;{currentFloor.name}&rdquo;
               </button>
             )}
           </div>
@@ -574,21 +599,21 @@ export default function AdminFloorLayoutTab() {
       </div>
 
       {/* Universal Pricing per Category */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+      <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-4 space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
             Tarif Universal per Kategori (/Jam)
           </h3>
-          <span className="text-[11px] text-slate-500">Berlaku seragam di seluruh lantai</span>
+          <span className="text-[11px] text-neutral-500">Berlaku seragam di seluruh lantai</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {["INDIVIDUAL_DESK", "GROUP_DESK"].map((catKey) => {
             const meta = CATEGORY_META[catKey];
             return (
-              <div key={catKey} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+              <div key={catKey} className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] px-3 py-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${meta.dot}`} />
-                  <span className="text-xs font-bold text-slate-800 truncate">{meta.label}</span>
+                  <span className="text-xs font-bold text-[#0B0B0C] truncate">{meta.label}</span>
                 </div>
                 <input
                   type="number"
@@ -602,7 +627,7 @@ export default function AdminFloorLayoutTab() {
                       prev.map((d) => (d.space_category === catKey ? { ...d, hourly_price: val } : d))
                     );
                   }}
-                  className="w-24 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right text-xs font-bold text-slate-900"
+                  className="w-24 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-right text-xs font-bold text-[#0B0B0C]"
                 />
               </div>
             );
@@ -612,11 +637,11 @@ export default function AdminFloorLayoutTab() {
 
       {/* Tools Palette */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-5 items-start">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="space-y-3 pb-3 border-b border-slate-100">
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-5 space-y-4">
+          <div className="space-y-3 pb-3 border-b border-neutral-100">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Meja &amp; Ruang:</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Meja &amp; Ruang:</span>
                 {Object.entries(CATEGORY_META)
                   .filter(([, meta]) => !meta.isFacility)
                   .map(([key, meta]) => (
@@ -626,8 +651,8 @@ export default function AdminFloorLayoutTab() {
                       onClick={() => setActiveTool(key)}
                       className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                         activeTool === key
-                          ? `${meta.bg} ring-2 ring-slate-900/20`
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          ? `${meta.bg} ring-2 ring-[#0B0B0C]/20`
+                          : "border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAFAFA]"
                       }`}
                     >
                       <span className={`h-2.5 w-2.5 rounded-full ${meta.dot}`} />
@@ -648,7 +673,7 @@ export default function AdminFloorLayoutTab() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-600">
+              <div className="flex items-center gap-2 text-xs text-neutral-600">
                 <span>Grid:</span>
                 <input
                   type="number"
@@ -656,7 +681,7 @@ export default function AdminFloorLayoutTab() {
                   max={18}
                   value={gridCols}
                   onChange={(e) => setGridCols(Math.max(4, Math.min(18, Number(e.target.value) || 10)))}
-                  className="w-14 rounded-lg border border-slate-200 px-2 py-1 text-center font-semibold"
+                  className="w-14 rounded-lg border border-neutral-300 px-2 py-1 text-center font-semibold"
                 />
                 <span>×</span>
                 <input
@@ -665,13 +690,13 @@ export default function AdminFloorLayoutTab() {
                   max={14}
                   value={gridRows}
                   onChange={(e) => setGridRows(Math.max(4, Math.min(14, Number(e.target.value) || 8)))}
-                  className="w-14 rounded-lg border border-slate-200 px-2 py-1 text-center font-semibold"
+                  className="w-14 rounded-lg border border-neutral-300 px-2 py-1 text-center font-semibold"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Fasilitas:</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Fasilitas:</span>
               {Object.entries(CATEGORY_META)
                 .filter(([, meta]) => meta.isFacility)
                 .map(([key, meta]) => (
@@ -681,8 +706,8 @@ export default function AdminFloorLayoutTab() {
                     onClick={() => setActiveTool(key)}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                       activeTool === key
-                        ? `${meta.bg} ring-2 ring-slate-900/20`
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                        ? `${meta.bg} ring-2 ring-[#0B0B0C]/20`
+                        : "border-neutral-200 bg-[#FAFAFA] text-neutral-700 hover:bg-neutral-100"
                     }`}
                   >
                     <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
@@ -695,7 +720,7 @@ export default function AdminFloorLayoutTab() {
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
                   activeTool === "ROTATE"
                     ? "border-amber-500 bg-amber-50 text-amber-800 ring-2 ring-amber-400/30"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    : "border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAFAFA]"
                 }`}
               >
                 ↻ Putar (Klik Meja)
@@ -706,7 +731,7 @@ export default function AdminFloorLayoutTab() {
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
                   activeTool === "ERASER"
                     ? "border-rose-500 bg-rose-50 text-rose-700"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    : "border-neutral-200 bg-white text-neutral-700 hover:bg-[#FAFAFA]"
                 }`}
               >
                 Hapus Unit
@@ -724,7 +749,7 @@ export default function AdminFloorLayoutTab() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Arah Awal:</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Arah Awal:</span>
               {[
                 { deg: 0, label: "↑ 0°" },
                 { deg: 90, label: "→ 90°" },
@@ -737,8 +762,8 @@ export default function AdminFloorLayoutTab() {
                   onClick={() => setDefaultRotation(opt.deg)}
                   className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                     defaultRotation === opt.deg
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "border-[#0B0B0C] bg-[#0B0B0C] text-white"
+                      : "border-neutral-200 bg-white text-neutral-600 hover:bg-[#FAFAFA]"
                   }`}
                 >
                   {opt.label}
@@ -747,7 +772,7 @@ export default function AdminFloorLayoutTab() {
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-neutral-500">
             {activeTool === "GROUP_CLUSTER_4"
               ? "Mode Blok Group (4 Kursi) aktif: klik kotak kosong di grid yang memiliki ruang 2×2 untuk langsung menaruh 4 kursi saling berhadapan."
               : activeTool === "ROTATE"
@@ -760,7 +785,7 @@ export default function AdminFloorLayoutTab() {
           {/* 2D Grid Canvas */}
           <div className="overflow-x-auto pb-2">
             <div
-              className="grid gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-3 min-w-[640px]"
+              className="grid gap-1.5 rounded-2xl border border-dashed border-neutral-300 bg-[#FAFAFA] p-3 min-w-[640px]"
                 style={{
                 gridTemplateColumns: `repeat(${gridCols}, minmax(60px, 1fr))`,
                 gridTemplateRows: `repeat(${gridRows}, 72px)`,
@@ -786,7 +811,7 @@ export default function AdminFloorLayoutTab() {
                         }}
                         className={`p-1 flex flex-col items-center justify-center text-center transition cursor-pointer rounded-xl ${
                           isSelected
-                            ? "ring-2 ring-[#D94E32] bg-[#D94E32]/5"
+                            ? "ring-2 ring-[#DF4A26] bg-[#DF4A26]/5"
                             : "hover:scale-105"
                         }`}
                       >
@@ -797,11 +822,11 @@ export default function AdminFloorLayoutTab() {
                           rotation={occ.rotation || 0}
                         />
                         {!isFacilityCategory(occ.space_category) ? (
-                          <span className="text-[9px] font-semibold text-slate-600 mt-0.5">
+                          <span className="text-[9px] font-semibold text-neutral-600 mt-0.5">
                             {formatRupiah(occ.hourly_price)}/j
                           </span>
                         ) : (
-                          <span className="text-[9px] font-bold text-slate-600 mt-0.5">
+                          <span className="text-[9px] font-bold text-neutral-600 mt-0.5">
                             {occ.desk_number}
                           </span>
                         )}
@@ -818,7 +843,7 @@ export default function AdminFloorLayoutTab() {
                         gridColumn: `${x + 1} / span 1`,
                         gridRow: `${y + 1} / span 1`,
                       }}
-                      className="rounded-xl border border-dashed border-slate-200 bg-white/70 hover:bg-white hover:border-slate-400 transition text-[10px] text-slate-300 hover:text-slate-500 cursor-pointer"
+                      className="rounded-xl border border-dashed border-neutral-300 bg-white/80 hover:bg-white hover:border-[#0B0B0C] transition text-[10px] text-neutral-300 hover:text-neutral-600 cursor-pointer"
                       title={`Baris ${y + 1}, Kolom ${x + 1}`}
                     >
                       +
@@ -831,29 +856,29 @@ export default function AdminFloorLayoutTab() {
         </div>
 
         {/* Selected Desk Inspector */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-          <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-5 space-y-4">
+          <h3 className="text-sm font-extrabold text-[#0B0B0C]">
             {currentFloor ? `Properti Unit (${currentFloor.name})` : "Properti Unit"}
           </h3>
 
           {!selectedDesk ? (
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-neutral-500 leading-relaxed">
               Pilih salah satu meja/ruang di denah untuk mengubah kode kursi, kategori, ukuran cell, atau harga per jam.
             </p>
           ) : (
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700">Nomor / Kode Kursi</label>
+                <label className="block text-[11px] font-bold text-neutral-700">Nomor / Kode Kursi</label>
                 <input
                   type="text"
                   value={selectedDesk.desk_number}
                   onChange={(e) => updateSelectedDesk({ desk_number: e.target.value.toUpperCase() })}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-bold text-[#0B0B0C]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700">Kategori Ruang</label>
+                <label className="block text-[11px] font-bold text-neutral-700">Kategori Ruang</label>
                 <select
                   value={selectedDesk.space_category}
                   onChange={(e) => {
@@ -863,7 +888,7 @@ export default function AdminFloorLayoutTab() {
                       hourly_price: CATEGORY_META[cat]?.defaultPrice || selectedDesk.hourly_price,
                     });
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800"
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-xs font-semibold text-neutral-800"
                 >
                   {Object.entries(CATEGORY_META).map(([k, m]) => (
                     <option key={k} value={k}>
@@ -874,9 +899,9 @@ export default function AdminFloorLayoutTab() {
               </div>
 
               {!isFacilityCategory(selectedDesk.space_category) && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="text-slate-500 font-semibold">Tarif Universal</span>
-                  <strong className="text-slate-900">
+                <div className="rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] px-3 py-2 flex items-center justify-between text-xs">
+                  <span className="text-neutral-500 font-semibold">Tarif Universal</span>
+                  <strong className="text-[#0B0B0C]">
                     {formatRupiah(categoryPrices[selectedDesk.space_category] ?? selectedDesk.hourly_price)}/jam
                   </strong>
                 </div>
@@ -884,11 +909,11 @@ export default function AdminFloorLayoutTab() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[11px] font-bold text-slate-700">Arah Hadap / Rotasi</label>
+                  <label className="block text-[11px] font-bold text-neutral-700">Arah Hadap / Rotasi</label>
                   <button
                     type="button"
                     onClick={() => updateSelectedDesk({ rotation: ((Number(selectedDesk.rotation) || 0) + 90) % 360 })}
-                    className="text-[11px] font-bold text-[#D94E32] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-[#C2410C] hover:underline cursor-pointer"
                   >
                     ↻ Putar 90°
                   </button>
@@ -906,8 +931,8 @@ export default function AdminFloorLayoutTab() {
                       onClick={() => updateSelectedDesk({ rotation: opt.deg })}
                       className={`rounded-lg border py-1.5 text-[11px] font-bold transition cursor-pointer ${
                         (Number(selectedDesk.rotation) || 0) === opt.deg
-                          ? "border-[#D94E32] bg-[#D94E32] text-white"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "border-[#0B0B0C] bg-[#0B0B0C] text-white"
+                          : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                       }`}
                     >
                       {opt.label}
@@ -923,7 +948,7 @@ export default function AdminFloorLayoutTab() {
                       prev.map((d) => (d.space_category === cat ? { ...d, rotation: rot } : d))
                     );
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  className="w-full rounded-lg border border-neutral-300 bg-[#FAFAFA] py-1.5 text-[11px] font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                 >
                   Terapkan Arah Ini ke Semua {CATEGORY_META[selectedDesk.space_category]?.label || "Kategori Ini"}
                 </button>
@@ -931,11 +956,11 @@ export default function AdminFloorLayoutTab() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">Lebar (Cell)</label>
+                  <label className="block text-[11px] font-bold text-neutral-700">Lebar (Cell)</label>
                   <select
                     value={selectedDesk.width_cells || 1}
                     onChange={(e) => updateSelectedDesk({ width_cells: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold"
+                    className="w-full rounded-xl border border-neutral-300 px-2.5 py-2 text-xs font-semibold"
                   >
                     {[1, 2, 3, 4, 5, 6].map((n) => (
                       <option key={n} value={n}>{n} Cell</option>
@@ -943,11 +968,11 @@ export default function AdminFloorLayoutTab() {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">Panjang (Cell)</label>
+                  <label className="block text-[11px] font-bold text-neutral-700">Panjang (Cell)</label>
                   <select
                     value={selectedDesk.height_cells || 1}
                     onChange={(e) => updateSelectedDesk({ height_cells: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold"
+                    className="w-full rounded-xl border border-neutral-300 px-2.5 py-2 text-xs font-semibold"
                   >
                     {[1, 2, 3, 4, 5, 6].map((n) => (
                       <option key={n} value={n}>{n} Cell</option>

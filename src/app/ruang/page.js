@@ -7,6 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 import { DeskChairVisual, isFacilityCategory } from "@/components/DeskChairVisual";
+import { EditorialHeader } from "@/components/EditorialHeader";
 import { UserAccountMenu } from "@/components/UserAccountMenu";
 
 function formatRupiah(num) {
@@ -345,64 +346,38 @@ export default function UserBookingDashboardPage() {
   const gridRows = Number(currentFloor?.grid_rows) || 8;
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="sticky top-0 z-40 bg-[#FDF8F3] border-b border-stone-200/80">
-        <div className="w-full flex items-center justify-between px-4 sm:px-8 lg:px-12 xl:px-16 py-3.5">
-          <Link href={localePath("/")} className="flex items-center">
-            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-8 sm:h-9 w-auto" />
-          </Link>
+    <div className="min-h-screen bg-white text-[#111111]">
+      <EditorialHeader activeNav="ruang" showHorizon />
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">
-            <span className="text-[#141414] font-bold">Booking Meja</span>
-            <Link href={localePath("/pesanan")} className="hover:text-[#141414]">
-              Pesanan Saya
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            {currentUser ? (
-              <UserAccountMenu user={currentUser} pointsBalance={userPoints} />
-            ) : (
-              <Link
-                href={localePath("/login?next=/ruang")}
-                className="rounded-full bg-[#141414] px-4 py-1.5 text-xs font-bold text-white"
-              >
-                Masuk
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-8 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-5">
+      <main className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12 py-8 space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
           <div className="space-y-1.5">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D94E32]">
-              {venueTitle} • Booking Per Jam
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+              {venueTitle} · Booking Per Jam
             </p>
-            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em]">
+            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
               Pilih Tanggal, Jam &amp; Kursi
             </h1>
-            <p className="text-sm text-stone-600">
-              Tentukan tanggal dan rentang jam sewa, lalu pilih kursi/ruangan yang tersedia pada denah lantai.
+            <p className="text-sm text-neutral-600">
+              Tentukan tanggal dan rentang jam sewa, lalu pilih kursi atau meja yang tersedia pada denah lantai.
             </p>
           </div>
 
           {currentUser && (
-            <div className="rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs">
-              <span className="text-stone-500">Booking atas nama: </span>
-              <strong className="text-[#141414]">{currentUser.fullName}</strong>
-              <span className="text-stone-400"> • </span>
-              <span className="text-stone-600">{currentUser.email}</span>
+            <div className="rounded-lg border border-dashed border-neutral-300 bg-[#FAFAFA] px-4 py-2.5 text-xs">
+              <span className="text-neutral-600">Booking atas nama: </span>
+              <strong className="text-[#111111]">{currentUser.fullName}</strong>
+              <span className="text-neutral-400"> · </span>
+              <span className="text-neutral-600">{currentUser.email}</span>
             </div>
           )}
         </div>
 
         {/* Step 1: Date & Hour Range Picker + Floor Tabs */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="rounded-xl border border-dashed border-neutral-300 bg-white p-5 sm:p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 1. Tanggal Booking
               </label>
               <input
@@ -410,18 +385,18 @@ export default function UserBookingDashboardPage() {
                 min={minDate}
                 value={bookingDate}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-[#FDF8F3]/60 px-3.5 py-2.5 text-sm font-semibold text-[#141414] outline-none focus:border-[#D94E32]"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 2. Jam Mulai
               </label>
               <select
                 value={startHour}
                 onChange={(e) => handleStartHourChange(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-[#FDF8F3]/60 px-3.5 py-2.5 text-sm font-semibold text-[#141414] outline-none focus:border-[#D94E32]"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
               >
                 {START_HOURS.map((h) => {
                   const past = isStartHourPast(h);
@@ -435,13 +410,13 @@ export default function UserBookingDashboardPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 3. Jam Selesai ({durationHours} Jam)
               </label>
               <select
                 value={endHour}
                 onChange={(e) => setEndHour(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-[#FDF8F3]/60 px-3.5 py-2.5 text-sm font-semibold text-[#141414] outline-none focus:border-[#D94E32]"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
               >
                 {validEndHours.map((h) => (
                   <option key={h} value={h}>
@@ -452,13 +427,13 @@ export default function UserBookingDashboardPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 4. Filter Kategori
               </label>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-[#FDF8F3]/60 px-3.5 py-2.5 text-sm font-semibold text-[#141414] outline-none focus:border-[#D94E32]"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] outline-none focus:border-[#0B0B0C]"
               >
                 <option value="ALL">Semua Kategori</option>
                 <option value="INDIVIDUAL_DESK">Individual Desk</option>
@@ -469,8 +444,8 @@ export default function UserBookingDashboardPage() {
 
           {/* Floor Tabs */}
           {floors.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-500 mr-2">
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-neutral-200">
+              <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 mr-2">
                 Pilih Lantai:
               </span>
               {floors.map((fl) => {
@@ -484,13 +459,13 @@ export default function UserBookingDashboardPage() {
                     onClick={() => {
                       setSelectedFloorId(fl.id);
                     }}
-                    className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[40px] rounded px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
                       active
-                        ? "bg-[#141414] text-white"
-                        : "border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                        ? "bg-[#0B0B0C] text-white"
+                        : "border border-neutral-300 bg-white text-neutral-700 hover:border-[#111111]"
                     }`}
                   >
-                    {fl.name} ({availCount} tersedia){pickedCount > 0 ? ` • ${pickedCount} dipilih` : ""}
+                    {fl.name} ({availCount} tersedia){pickedCount > 0 ? ` · ${pickedCount} dipilih` : ""}
                   </button>
                 );
               })}
@@ -501,17 +476,17 @@ export default function UserBookingDashboardPage() {
         {/* Main Grid: Floor Layout + Checkout Panel */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
           {/* Floor Map */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <section className="rounded-xl border border-dashed border-neutral-300 bg-white p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-extrabold text-[#141414]">
-                  Denah {currentFloor?.name || "Lantai"} • {startHour}–{endHour} WIB
+                <h2 className="text-base font-bold text-[#111111]">
+                  Denah {currentFloor?.name || "Lantai"} · {startHour} - {endHour} WIB
                 </h2>
-                <p className="text-xs text-stone-500">
-                  Klik kursi/meja yang tersedia untuk memilih. Warna menandakan kategori tempat.
+                <p className="text-xs text-neutral-600">
+                  Klik kursi atau meja yang tersedia untuk memilih. Warna menandakan kategori tempat.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-stone-600">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-neutral-600">
                 {Object.entries(CATEGORY_META)
                   .filter(([k]) =>
                     floorDesks.some((d) => String(d.space_category || "INDIVIDUAL_DESK").toUpperCase() === k)
@@ -524,7 +499,7 @@ export default function UserBookingDashboardPage() {
                   ))}
                 {floorDesks.length > 0 && (
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-stone-300" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />
                     Terisi
                   </span>
                 )}
@@ -532,18 +507,18 @@ export default function UserBookingDashboardPage() {
             </div>
 
             {loading ? (
-              <div className="h-80 rounded-2xl bg-stone-100 animate-pulse" />
+              <div className="h-80 rounded-xl bg-neutral-100 animate-pulse" />
             ) : floorDesks.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-stone-300 bg-[#FDF8F3] p-12 text-center space-y-2">
-                <p className="text-sm font-bold text-[#141414]">Denah lantai ini belum memiliki meja</p>
-                <p className="text-xs text-stone-500">
-                  Admin dapat menggambar layout meja pada menu <strong>Admin → Denah Lantai</strong>.
+              <div className="rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] p-12 text-center space-y-2">
+                <p className="text-sm font-bold text-[#111111]">Denah lantai ini belum memiliki meja</p>
+                <p className="text-xs text-neutral-600">
+                  Admin dapat menggambar layout meja pada menu <strong>Admin &gt; Denah Lantai</strong>.
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto pb-2">
                 <div
-                  className="grid gap-2 rounded-2xl border border-stone-200 bg-[#FDF8F3]/70 p-4 min-w-[640px]"
+                  className="grid gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] p-4 min-w-[640px]"
                   style={{
                     gridTemplateColumns: `repeat(${gridCols}, minmax(60px, 1fr))`,
                     gridTemplateRows: `repeat(${gridRows}, 72px)`,
@@ -575,7 +550,7 @@ export default function UserBookingDashboardPage() {
                               gridColumn: `${x + 1} / span ${Number(occ.width_cells) || 1}`,
                               gridRow: `${y + 1} / span ${Number(occ.height_cells) || 1}`,
                             }}
-                            className="p-1 flex flex-col items-center justify-center text-center text-stone-600 select-none"
+                            className="p-1 flex flex-col items-center justify-center text-center text-neutral-600 select-none"
                             title={occ.desk_number}
                           >
                             <DeskChairVisual category={occ.space_category} />
@@ -608,7 +583,7 @@ export default function UserBookingDashboardPage() {
                                 ? "scale-[1.03] cursor-pointer"
                                 : "hover:scale-[1.03] cursor-pointer"
                           } ${dimmed ? "opacity-30" : ""}`}
-                          title={`${occ.desk_number} • ${meta.label} (${occ.width_cells || 1}×${occ.height_cells || 1}) • ${formatRupiah(occ.hourly_price)}/jam`}
+                          title={`${occ.desk_number} · ${meta.label} (${occ.width_cells || 1}x${occ.height_cells || 1}) · ${formatRupiah(occ.hourly_price)}/jam`}
                         >
                           <DeskChairVisual
                             category={occ.space_category}
@@ -620,10 +595,10 @@ export default function UserBookingDashboardPage() {
                           <span
                             className={`text-[9px] font-semibold mt-0.5 ${
                               occ.isBooked
-                                ? "text-stone-400"
+                                ? "text-neutral-400"
                                 : isSelected
-                                  ? "text-[#D94E32] font-bold"
-                                  : "text-stone-600"
+                                  ? "text-[#C2410C] font-bold"
+                                  : "text-neutral-600"
                             }`}
                           >
                             {occ.isBooked ? "Terisi" : `${formatRupiah(occ.hourly_price)}/j`}
@@ -638,27 +613,27 @@ export default function UserBookingDashboardPage() {
           </section>
 
           {/* Checkout Summary Panel */}
-          <aside className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-xs space-y-5 sticky top-20">
-            <h2 className="text-base font-extrabold text-[#141414]">Ringkasan Booking</h2>
+          <aside className="rounded-xl border border-dashed border-neutral-300 bg-white p-5 sm:p-6 space-y-5 sticky top-24">
+            <h2 className="text-base font-bold text-[#111111]">Ringkasan Booking</h2>
 
-            <div className="rounded-xl bg-[#FDF8F3] border border-stone-200 p-4 space-y-2 text-xs">
+            <div className="rounded-lg bg-[#060608] text-white p-4 space-y-2 text-xs">
               <div className="flex justify-between gap-2">
-                <span className="text-stone-500">Lantai</span>
-                <span className="font-bold text-[#141414] text-right">{selectedFloorsLabel}</span>
+                <span className="text-neutral-400">Lantai</span>
+                <span className="font-bold text-white text-right">{selectedFloorsLabel}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-500">Tanggal</span>
-                <span className="font-bold text-[#141414]">{bookingDate}</span>
+                <span className="text-neutral-400">Tanggal</span>
+                <span className="font-bold text-white tabular-nums">{bookingDate}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-500">Jam Sewa</span>
-                <span className="font-bold text-[#141414]">
-                  {startHour} – {endHour} WIB ({durationHours} jam)
+                <span className="text-neutral-400">Jam Sewa</span>
+                <span className="font-bold text-white tabular-nums">
+                  {startHour} - {endHour} WIB ({durationHours} jam)
                 </span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-stone-500 shrink-0">Kursi Dipilih</span>
-                <span className="font-extrabold text-[#D94E32] text-right">
+              <div className="flex justify-between gap-2 pt-1 border-t border-white/15">
+                <span className="text-neutral-400 shrink-0">Kursi Dipilih</span>
+                <span className="font-bold text-[#F59E0B] text-right">
                   {selectedDesks.length > 0
                     ? selectedDesks.map((d) => `${d.desk_number} (${d.floorName})`).join(", ")
                     : "Belum dipilih"}
@@ -667,43 +642,43 @@ export default function UserBookingDashboardPage() {
             </div>
 
             {selectedDesks.length > 0 && (
-              <div className="space-y-1.5 text-xs border-t border-stone-100 pt-3">
+              <div className="space-y-1.5 text-xs border-t border-neutral-200 pt-3">
                 {selectedDesks.map((d) => {
                   const meta = CATEGORY_META[d.space_category] || CATEGORY_META.INDIVIDUAL_DESK;
                   return (
-                    <div key={d.id} className="flex justify-between text-stone-700">
+                    <div key={d.id} className="flex justify-between text-neutral-700">
                       <span>
-                        <strong>{d.desk_number}</strong> • {d.floorName} ({meta.label} × {durationHours}j)
+                        <strong>{d.desk_number}</strong> · {d.floorName} ({meta.label} x {durationHours}j)
                       </span>
-                      <span className="font-bold">
+                      <span className="font-bold tabular-nums">
                         {formatRupiah(Number(d.hourly_price) * durationHours)}
                       </span>
                     </div>
                   );
                 })}
                 {channelFee > 0 && (
-                  <div className="flex justify-between text-stone-500">
+                  <div className="flex justify-between text-neutral-600">
                     <span>Biaya Layanan Pembayaran</span>
-                    <span>{formatRupiah(channelFee)}</span>
+                    <span className="tabular-nums">{formatRupiah(channelFee)}</span>
                   </div>
                 )}
                 {pointsUsed > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
                     <span>Potongan Poin Saya</span>
-                    <span>-{formatRupiah(pointsUsed)}</span>
+                    <span className="tabular-nums">-{formatRupiah(pointsUsed)}</span>
                   </div>
                 )}
               </div>
             )}
 
             {/* Tukar Poin Saya */}
-            <div className="rounded-xl border border-[#D94E32]/25 bg-[#FDF8F3] p-3.5 space-y-2">
+            <div className="rounded-lg border border-dashed border-neutral-300 bg-[#FAFAFA] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#141414]">Pakai Poin Saya</p>
-                  <p className="text-[11px] text-stone-500">
+                  <p className="text-xs font-bold text-[#111111]">Pakai Poin Saya</p>
+                  <p className="text-[11px] text-neutral-600">
                     Saldo tersedia:{" "}
-                    <strong className="text-[#D94E32] tabular-nums">{formatRupiah(userPoints)}</strong>
+                    <strong className="text-[#C2410C] tabular-nums">{formatRupiah(userPoints)}</strong>
                   </p>
                 </div>
                 <button
@@ -711,7 +686,7 @@ export default function UserBookingDashboardPage() {
                   disabled={userPoints <= 0 || selectedDesks.length === 0}
                   onClick={() => setUsePoints((prev) => !prev)}
                   className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                    usePoints && userPoints > 0 ? "bg-[#D94E32]" : "bg-stone-300"
+                    usePoints && userPoints > 0 ? "bg-[#0B0B0C]" : "bg-neutral-300"
                   }`}
                   aria-label="Gunakan Poin Saya"
                 >
@@ -723,17 +698,17 @@ export default function UserBookingDashboardPage() {
                 </button>
               </div>
               {usePoints && pointsUsed > 0 && (
-                <p className="text-[11px] font-semibold text-emerald-700">
+                <p className="text-[11px] font-semibold text-emerald-800">
                   {isFullPoints
                     ? `Total sewa dibayar penuh dengan ${formatRupiah(pointsUsed)} Poin.`
-                    : `Memotong ${formatRupiah(pointsUsed)} — sisa ${formatRupiah(totalAmount)} dibayar metode lain.`}
+                    : `Memotong ${formatRupiah(pointsUsed)}, sisa ${formatRupiah(totalAmount)} dibayar metode lain.`}
                 </p>
               )}
             </div>
 
             {!isFullPoints && (
-              <div className="space-y-2 border-t border-stone-100 pt-3">
-                <label className="block text-xs font-bold text-[#141414]">
+              <div className="space-y-2 border-t border-neutral-200 pt-3">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                   {pointsUsed > 0 ? "Metode Pembayaran Sisa" : "Metode Pembayaran"}
                 </label>
                 <div className="grid grid-cols-1 gap-2">
@@ -742,14 +717,14 @@ export default function UserBookingDashboardPage() {
                       key={pm.id}
                       type="button"
                       onClick={() => setSelectedPmId(pm.id)}
-                      className={`rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                      className={`min-h-[42px] rounded border px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
                         Number(selectedPmId) === Number(pm.id)
-                          ? "border-[#D94E32] bg-[#D94E32]/5 text-[#141414]"
-                          : "border-stone-200 text-stone-700 hover:bg-stone-50"
+                          ? "border-[#0B0B0C] bg-[#0B0B0C] text-white"
+                          : "border-neutral-300 bg-white text-neutral-800 hover:border-[#111111]"
                       }`}
                     >
                       <span>{pm.name}</span>
-                      <span className="text-stone-500">
+                      <span className={Number(selectedPmId) === Number(pm.id) ? "text-[#F6B93B]" : "text-neutral-600"}>
                         {Number(pm.fee || 0) > 0 ? `+${formatRupiah(pm.fee)}` : "Gratis"}
                       </span>
                     </button>
@@ -759,20 +734,20 @@ export default function UserBookingDashboardPage() {
             )}
 
             {errorMsg && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              <div role="alert" className="rounded border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
                 {errorMsg}
               </div>
             )}
 
-            <div className="border-t border-stone-200 pt-4 space-y-3">
+            <div className="border-t border-neutral-200 pt-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-stone-600">Total Bayar</span>
-                <span className="text-xl font-extrabold text-[#141414]">
+                <span className="text-sm font-bold text-neutral-600">Total Bayar</span>
+                <span className="text-xl font-extrabold text-[#111111] tabular-nums">
                   {formatRupiah(totalAmount)}
                 </span>
               </div>
               {selectedDesks.length > 0 && (
-                <div className="flex items-center justify-between rounded-lg bg-emerald-50 border border-emerald-200/70 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+                <div className="flex items-center justify-between rounded bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
                   <span>Bonus Poin (10% pembayaran non-poin)</span>
                   <span className="font-bold tabular-nums">+{formatRupiah(estimatedPointsEarned)}</span>
                 </div>
@@ -782,12 +757,12 @@ export default function UserBookingDashboardPage() {
                 type="button"
                 disabled={submitting || selectedDesks.length === 0}
                 onClick={handleConfirmBooking}
-                className="w-full rounded-full bg-[#D94E32] py-3.5 text-sm font-bold text-white hover:bg-[#c44228] disabled:opacity-50 transition cursor-pointer"
+                className="w-full min-h-[46px] rounded bg-[#0B0B0C] py-3 text-xs font-bold uppercase tracking-[0.09em] text-white hover:bg-[#DF4A26] disabled:opacity-50 transition cursor-pointer"
               >
                 {submitting ? "Memproses..." : "Bayar & Dapatkan QR Booking"}
               </button>
-              <p className="text-[11px] text-center text-stone-500">
-                Setelah pembayaran lunas, invoice &amp; QR check-in (berisi nomor kursi) dikirim otomatis ke email Anda.
+              <p className="text-[11px] text-center text-neutral-600">
+                Setelah pembayaran lunas, invoice dan QR check-in dikirim otomatis ke email Anda.
               </p>
             </div>
           </aside>

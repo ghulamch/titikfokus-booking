@@ -1,36 +1,36 @@
-# Surface Brief: Cinema Ticketing Landing Page
+# Surface Brief: TitikFokus Landing Page
 
 <!-- impeccable:surface-schema 1 -->
 
 ## Scope & Mode
 - Target: `src/app/page.js`
 - Mode: Persuade
+- Dial: ENERGY 3 / RHYTHM 3 / MOTION 2
 
 ## Audience & Job
-- Primary Visitor: Moviegoers looking for movies to watch, checking showtimes today, and selecting seats in their preferred hall format (Regular, IMAX, Premiere).
-- Primary Action: Explore movies currently playing, view showtimes, inspect interactive seat previews, and initiate booking.
+- Primary Visitor: Mahasiswa, remote worker, dan kelompok kerja di Tuban yang ingin mengecek ketersediaan meja coworking dan langsung memesan sesi per jam.
+- Primary Action: Memahami mekanisme booking anti double-booking & membuka halaman denah `/ruang`.
 
 ## Direction Contract
 
-THESIS: Cinema ticketing is not generic e-commerce; it is a preview of the theater experience. We reject the template of generic floating cards and sterile white grids. Instead, we anchor the landing page in a dark, atmospheric cinematic hall atmosphere with rich warm amber accents, spatial seat map teasers, and tangible schedule controls.
+THESIS: Halaman utama TitikFokus menampilkan ketegasan arsitektural ruang kerja modern (putih bersih, hitam obsidian, dan empat pita horizon hangat amber-ke-merah) alih-alih kartu generik yang seragam atau klaim sosial palsu.
 
 OWN-WORLD:
-- Palette: Deep cinematic obsidian (`#0B0B0E`), stage card surface (`#141419`), elevated border (`#26262F`), warm golden amber accent (`#F59E0B` / `#D97706`), crisp readable foreground (`#F4F4F5`), and muted secondary slate (`#A1A1AA`).
-- Typography: Geist Sans with precise tracking, high contrast display weights, tabular numerals for runtimes and pricing.
-- Component language: Physical ticket notch details, genuine hall tier badges (IMAX, Premiere, Regular), interactive date/schedule selector, and realistic interactive seat map preview.
+- Palette: `#FFFFFF`, `#060608`, CTA `#0B0B0C`, dan pita horizon empat tingkat (`#F6B93B`, `#E87A24`, `#DF4A26`, `#9C231B`).
+- Typography: `Playfair Display` untuk judul editorial dan `Plus Jakarta Sans` untuk antarmuka & angka tarif.
+- Component language: Ilustrasi isometrik modul dua lantai (`HeroIsometricDeskArtifact`), pita horizon bertingkat (`HorizonBands`), diagram alur 3-node (`WorkflowDialArtifact`), serta kartu pilihan tempat dengan status loading/error/empty.
 
 STORY:
-1. First impression: The cinematic marquee hero spotlights the flagship movie currently in theaters with live trailer preview, rating, runtime, and instant "Pilih Kursi & Jam Tayang" action.
-2. Discovery: Interactive film filter (Sedang Tayang, Segera Hadir) with genre tags, age ratings (SU, 13+, 17+, 21+), and hall availability.
-3. Spatial Experience: Interactive auditorium seat picker preview allowing the user to experience selecting standard, prime, and VIP couple seats in real-time before checkout.
-4. Schedule & Format Selector: Real-time schedule by format (IMAX with Laser, Premiere Dolby Atmos, Regular 2D) with ticket prices in IDR.
-5. Trust & Cinema Facilities: Real information on sound systems (Dolby Atmos, 4DX, IMAX), theater comfort, and digital QR ticket entry.
+1. Hero split memperkenalkan janji utama bebas bentrok jadwal dengan aksi langsung ke `/ruang`.
+2. Pita horizon menghubungkan hero ke band hitam `#060608` yang menyajikan fakta operasional Studyholic Tuban (jam buka, Wi-Fi 1 Gbps, 2 lantai, PayBridge, cashback 10%).
+3. Bagian alur menjelaskan penguncian 10 menit, pembayaran digital/poin, dan QR check-in.
+4. Bagian Pilihan Tempat memuat harga real-time dari `/api/venue`, diikuti ledger fasilitas, blok poin loyalitas, FAQ spesifik produk, dan footer navigasi.
 
 FIRST VIEWPORT:
-Full-bleed cinematic hero composition. Left column holds the headline, movie badge, duration, synopsis, format tags, and dual actions: "Pilih Kursi Sekarang" and "Tonton Trailer". Right column showcases the flagship film poster with live format tag (IMAX 3D) and showtime cards for today.
+Navbar putih sticky di atas split 12 kolom: H1 editorial, deskripsi singkat, CTA primer hitam `Booking Meja Sekarang` + link `Lihat Pilihan Ruang` di kiri, dan ilustrasi isometrik denah dua lantai di kanan, tepat di atas pita horizon hangat.
 
 FORM:
-Cinematic Multiplex Showcase. Position 1 on ordered list. seed: none (pinned) "Atmospheric dark-hall cinema ticketing with spatial auditorium layout and interactive schedule controls".
+Pinned Architectural Horizon Split. seed: none (pinned) "User-supplied visual reference media_1797485464539_74e58ade.jpg adapted for TitikFokus Studyholic Tuban".
 
 FINISH:
 unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

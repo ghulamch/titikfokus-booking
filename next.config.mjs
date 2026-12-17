@@ -10,6 +10,9 @@ const nextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    authInterrupts: true,
+  },
   allowedDevOrigins: ['cinema.webly.my.id'],
   turbopack: {
     rules: {

@@ -4,9 +4,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { CinemaSeatVisual } from "@/components/CinemaSeat";
-import { SiteHeader } from "@/components/SiteHeader";
+import { EditorialHeader } from "@/components/EditorialHeader";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
-import { AMBIENT_BG } from "@/lib/brand";
 import { useLang } from "@/lib/i18n";
 import { extractYoutubeId } from "@/lib/youtube";
 import { sanitizeSynopsisHtml } from "@/lib/sanitize-html";
@@ -41,7 +40,7 @@ export default function SpaceDetailPage() {
   return (
     <Suspense
       fallback={
-        <div style={AMBIENT_BG} className="min-h-screen flex items-center justify-center text-slate-600 text-xs">
+        <div className="min-h-screen bg-white flex items-center justify-center text-neutral-600 text-xs">
           Memuat detail ruang kerja & sesi waktu...
         </div>
       }
@@ -122,15 +121,31 @@ function SpaceDetailContent() {
     }
 
     Promise.all([
-      fetch(`/api/spaces/${encodeURIComponent(String(spaceIdParam || ""))}`, { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/payment-methods", { cache: "no-store" }).then((r) => r.json()),
+      fetch(`/api/spaces/${encodeURIComponent(String(spaceIdParam || ""))}`, { cache: "no-store" }),
+      fetch("/api/payment-methods", { cache: "no-store" }),
     ])
-      .then(([spaceRes, pmRes]) => {
-        if (spaceRes.success) {
-          setSpace(spaceRes.space || null);
+      .then(async ([spaceHttp, pmHttp]) => {
+        if (spaceHttp.status === 404) {
+          router.replace("/404");
+          return;
+        }
+        if (spaceHttp.status === 403) {
+          router.replace("/403");
+          return;
+        }
+        if (spaceHttp.status >= 500) {
+          router.replace("/500");
+          return;
+        }
+        const [spaceRes, pmRes] = await Promise.all([spaceHttp.json(), pmHttp.json()]);
+        if (spaceRes.success && spaceRes.space) {
+          setSpace(spaceRes.space);
           setVenue(spaceRes.venue || null);
           setTimeSlots(spaceRes.timeSlots || []);
           setServiceFeePerBooking(Number(spaceRes.serviceFeePerTicket ?? 4000));
+        } else if (!spaceRes.success || !spaceRes.space) {
+          router.replace("/404");
+          return;
         }
         if (pmRes.success) {
           const activePms = (pmRes.methods || []).filter((m) => m.is_active !== false);
@@ -138,7 +153,9 @@ function SpaceDetailContent() {
           if (activePms.length > 0) setSelectedPmId(activePms[0].id);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        router.replace("/500");
+      })
       .finally(() => setLoading(false));
   }, [spaceIdParam]);
 
@@ -423,8 +440,8 @@ function SpaceDetailContent() {
     .filter(Boolean);
 
   return (
-    <div style={AMBIENT_BG} className="min-h-screen text-slate-900">
-      <SiteHeader selectedCity={venue?.name || "TitikFokus Hub SCBD"} />
+    <div className="min-h-screen bg-white text-[#111111]">
+      <EditorialHeader activeNav="ruang" showHorizon />
 
       <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-6 pb-28 space-y-6">
         <div className="text-xs text-slate-500">
@@ -447,11 +464,13 @@ function SpaceDetailContent() {
         ) : (
           <>
             {/* Hero Space Card */}
-            <section className="rounded-3xl bg-white border border-slate-200/80 p-5 sm:p-7 shadow-sm flex flex-col sm:flex-row gap-6">
+            <section className="rounded-xl bg-white border border-dashed border-neutral-300 p-5 sm:p-7 flex flex-col sm:flex-row gap-6">
               <img
                 src={space.poster_src && !space.poster_src.includes("poster-hotdesk") ? space.poster_src : "/spaces/hot-desk.jpg"}
                 alt={space.title}
-                className="h-56 sm:h-64 w-full sm:w-52 rounded-2xl object-cover shrink-0 bg-slate-100"
+                width={320}
+                height={320}
+                className="h-56 sm:h-64 w-full sm:w-52 rounded-lg object-cover shrink-0 bg-neutral-100 border border-neutral-200"
               />
               <div className="flex-1 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +482,7 @@ function SpaceDetailContent() {
                   </span>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+                <h1 className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-semibold tracking-tight text-[#111111]">
                   {space.title}
                 </h1>
 
@@ -649,7 +668,7 @@ function SpaceDetailContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-slate-950 overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between px-4 py-3 text-white">
-              <span className="text-xs font-bold">{space?.title} — Virtual Tour</span>
+              <span className="text-xs font-bold">{space?.title} · Virtual Tour</span>
               <button
                 type="button"
                 onClick={() => setTrailerOpen(false)}

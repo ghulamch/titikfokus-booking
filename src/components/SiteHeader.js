@@ -86,12 +86,12 @@ export function SiteHeader({
         {/* Left: Brand Logo + City Selector Pill */}
         <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-3">
           <Link href={localePath("/")} className="flex items-center" aria-label={`${BRAND.brandName} Beranda`}>
-            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={liveBrand.brandName || BRAND.brandName} className="h-8 sm:h-9 w-auto" />
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_selasar.png"} alt={liveBrand.brandName || BRAND.brandName} className="h-8 sm:h-9 w-auto" />
           </Link>
 
           <Link
             href={localePath("/lokasi")}
-            className="flex items-center gap-1.5 rounded-full border border-slate-300/70 bg-white/85 backdrop-blur-xs px-3 py-1 text-[11px] font-semibold text-slate-800 hover:bg-white shadow-2xs transition"
+            className="flex items-center gap-1.5 rounded border border-neutral-300 bg-white px-3 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111] transition"
           >
             <svg className="h-3 w-3 text-slate-500" fill="currentColor" viewBox="0 0 20 20">
               <path
@@ -180,7 +180,7 @@ export function SiteHeader({
               </Link>
               <Link
                 href={localePath("/register")}
-                className="rounded-full bg-[var(--brand-accent)] px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[var(--brand-accent-hover)] transition active:scale-95"
+                className="rounded bg-[#0B0B0C] px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#27272A] transition"
               >
                 {t.register}
               </Link>

@@ -68,10 +68,10 @@ export default function PaginationBar({
               type="button"
               onClick={() => onPageChange?.(item)}
               disabled={loading || item === safePage}
-              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs font-bold transition ${
+              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded px-2 text-xs font-bold transition ${
                 item === safePage
-                  ? "bg-amber-500 text-slate-950 shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  ? "bg-[#0B0B0C] text-white"
+                  : "border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"
               } disabled:cursor-default`}
             >
               {item}

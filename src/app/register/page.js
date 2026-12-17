@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { HorizonBands } from "@/components/HorizonBands";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 
@@ -102,23 +103,26 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] flex flex-col selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="w-full border-b border-stone-200/80 px-4 sm:px-8 lg:px-12 py-4 flex items-center justify-between">
-        <Link href={localePath("/")} className="flex items-center">
-          <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-8 sm:h-9 w-auto" />
-        </Link>
-        <Link href={localePath("/login")} className="text-sm font-semibold text-stone-600 hover:text-[#141414] transition">
-          {isId ? "Sudah punya akun? Masuk" : "Already registered? Sign in"}
-        </Link>
+    <div className="min-h-screen bg-white text-[#111111] flex flex-col">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12 py-3.5 flex items-center justify-between">
+          <Link href={localePath("/")} className="flex items-center min-h-[44px]">
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_selasar.png"} alt={brandDisplay} width={132} height={36} className="h-8 sm:h-9 w-auto" />
+          </Link>
+          <Link href={localePath("/login")} className="inline-flex items-center min-h-[44px] text-xs font-bold uppercase tracking-wider text-neutral-600 hover:text-[#111111] transition">
+            {isId ? "Sudah punya akun? Masuk" : "Already registered? Sign in"}
+          </Link>
+        </div>
+        <HorizonBands thin />
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
+      <main className="flex-1 flex items-center justify-center px-4 py-10 bg-[#FAFAFA]">
         <div className="w-full max-w-md space-y-6">
           <div className="space-y-2 text-center">
-            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em] text-[#141414]">
+            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
               {isId ? `Buat akun ${brandDisplay}` : `Create ${brandDisplay} account`}
             </h1>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-neutral-600">
               {isId
                 ? "Daftar dengan email dan password untuk booking meja kerja & kumpulkan poin."
                 : "Sign up with your email and password to book coworking desks & earn points."}
@@ -127,16 +131,16 @@ export default function RegisterPage() {
 
           <form
             onSubmit={handleSubmit}
-            className="rounded-xl bg-white border border-stone-200 p-6 sm:p-8 space-y-4"
+            className="rounded-xl bg-white border border-dashed border-neutral-300 p-6 sm:p-8 space-y-4"
           >
             {errorMsg && (
-              <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-700">
+              <div role="alert" className="rounded bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-800">
                 {errorMsg}
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="reg-name" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="reg-name" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 {isId ? "Nama Lengkap" : "Full Name"}
               </label>
               <input
@@ -146,12 +150,12 @@ export default function RegisterPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={isId ? "Nama sesuai identitas" : "Your full name"}
-                className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-2.5 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="reg-email" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="reg-email" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 Email
               </label>
               <input
@@ -162,14 +166,14 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={isId ? "nama@email.com" : "name@email.com"}
-                className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-2.5 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="reg-phone" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="reg-phone" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 {isId ? "Nomor WhatsApp" : "WhatsApp Number"}{" "}
-                <span className="font-normal text-stone-400">({isId ? "opsional" : "optional"})</span>
+                <span className="font-normal lowercase text-neutral-500">({isId ? "opsional" : "optional"})</span>
               </label>
               <input
                 id="reg-phone"
@@ -177,12 +181,12 @@ export default function RegisterPage() {
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="0812xxxxxxxx"
-                className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-2.5 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="reg-password" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="reg-password" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 Password
               </label>
               <div className="relative">
@@ -198,20 +202,20 @@ export default function RegisterPage() {
                       ? "Min. 6 karakter, huruf besar, angka & simbol"
                       : "Min. 6 chars, uppercase, number & symbol"
                   }
-                  className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-2.5 pr-11 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                  className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 pr-11 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? (isId ? "Sembunyikan password" : "Hide password") : (isId ? "Lihat password" : "Show password")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-[#111111] p-1.5 cursor-pointer"
                 >
                   {showPassword ? (
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
                     </svg>
                   ) : (
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
@@ -227,15 +231,15 @@ export default function RegisterPage() {
                 ].map((rule) => (
                   <span
                     key={rule.label}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 transition-colors ${
                       rule.ok
-                        ? "border-emerald-400 bg-emerald-50 font-semibold text-emerald-700"
-                        : "border-stone-200 bg-stone-50/70 text-stone-500"
+                        ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800"
+                        : "border-neutral-200 bg-neutral-50 text-neutral-600"
                     }`}
                   >
                     <span
                       className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                        rule.ok ? "bg-emerald-600 text-white" : "bg-stone-300 text-white"
+                        rule.ok ? "bg-emerald-600 text-white" : "bg-neutral-300 text-white"
                       }`}
                     >
                       {rule.ok ? "✓" : ""}
@@ -247,7 +251,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="reg-confirm" className="block text-sm font-bold text-[#141414]">
+              <label htmlFor="reg-confirm" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                 {isId ? "Konfirmasi Password" : "Confirm Password"}
               </label>
               <div className="relative">
@@ -259,20 +263,20 @@ export default function RegisterPage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder={isId ? "Ulangi password" : "Repeat password"}
-                  className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-2.5 pr-11 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                  className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 pr-11 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((v) => !v)}
                   aria-label={showConfirmPassword ? (isId ? "Sembunyikan konfirmasi password" : "Hide confirm password") : (isId ? "Lihat konfirmasi password" : "Show confirm password")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-[#111111] p-1.5 cursor-pointer"
                 >
                   {showConfirmPassword ? (
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
                     </svg>
                   ) : (
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
@@ -284,22 +288,22 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-full bg-[#D94E32] py-3.5 text-sm font-bold text-white hover:bg-[#c44228] transition disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[46px] rounded bg-[#0B0B0C] py-3 text-xs font-bold uppercase tracking-[0.09em] text-white hover:bg-[#27272A] transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? "Mendaftarkan..." : "Buat Akun"}
             </button>
 
             <div className="relative flex items-center py-1">
-              <div className="grow border-t border-stone-200" />
-              <span className="shrink mx-3 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              <div className="grow border-t border-neutral-200" />
+              <span className="shrink mx-3 text-[11px] font-bold uppercase tracking-wider text-neutral-500">
                 atau
               </span>
-              <div className="grow border-t border-stone-200" />
+              <div className="grow border-t border-neutral-200" />
             </div>
 
             <a
               href="/api/auth/google"
-              className="w-full rounded-full border border-stone-300 bg-white py-3 px-4 text-sm font-bold text-[#141414] hover:bg-stone-50 transition flex items-center justify-center gap-2.5"
+              className="w-full min-h-[46px] rounded border border-neutral-300 bg-white py-3 px-4 text-sm font-bold text-[#111111] hover:border-[#111111] transition flex items-center justify-center gap-2.5"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />

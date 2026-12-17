@@ -34,25 +34,22 @@ export default function HelpCenterPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <EditorialHeader activeNav="bantuan" />
+    <div className="min-h-screen bg-white text-[#111111]">
+      <EditorialHeader activeNav="bantuan" showHorizon />
 
       <main className="mx-auto max-w-3xl px-4 sm:px-6 pt-8 pb-20 space-y-6">
-        <div className="text-xs text-stone-500">
-          <Link href="/" className="hover:text-[#141414] hover:underline">
+        <div className="text-xs text-neutral-600">
+          <Link href="/" className="hover:text-[#111111] hover:underline">
             Beranda
           </Link>{" "}
-          / <strong className="text-[#141414]">Pusat Bantuan</strong>
+          / <strong className="text-[#111111]">Pusat Bantuan</strong>
         </div>
 
-        <div className="space-y-1.5 border-b border-stone-200 pb-5">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D94E32]">
-            {brandName} • FAQ &amp; Bantuan
-          </p>
-          <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em] text-[#141414]">
+        <div className="space-y-1.5 border-b border-neutral-200 pb-5">
+          <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
             Pusat Bantuan
           </h1>
-          <p className="text-xs sm:text-sm text-stone-600">
+          <p className="text-xs sm:text-sm text-neutral-600">
             Pertanyaan yang sering diajukan seputar reservasi meja, Poin Saya, dan akun {brandName}.
           </p>
         </div>
@@ -63,18 +60,19 @@ export default function HelpCenterPage() {
             return (
               <div
                 key={item.q}
-                className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-xs"
+                className="rounded-xl bg-white border border-dashed border-neutral-300 overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => setOpenIdx(isOpen ? -1 : idx)}
-                  className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left text-xs sm:text-sm font-extrabold text-[#141414] hover:bg-[#FDF8F3]/70 transition cursor-pointer"
+                  aria-expanded={isOpen}
+                  className="w-full min-h-[48px] px-5 py-4 flex items-center justify-between gap-3 text-left text-xs sm:text-sm font-bold text-[#111111] hover:bg-neutral-50 transition cursor-pointer"
                 >
                   <span>{item.q}</span>
-                  <span className="text-[#D94E32] text-xs shrink-0">{isOpen ? "−" : "+"}</span>
+                  <span className="text-[#C2410C] text-base font-bold shrink-0" aria-hidden="true">{isOpen ? "-" : "+"}</span>
                 </button>
                 {isOpen && (
-                  <div className="px-5 pb-4 text-xs sm:text-sm text-stone-600 leading-relaxed border-t border-stone-100 pt-3">
+                  <div className="px-5 pb-4 text-xs sm:text-sm text-neutral-600 leading-relaxed border-t border-neutral-200 pt-3">
                     {item.a}
                   </div>
                 )}

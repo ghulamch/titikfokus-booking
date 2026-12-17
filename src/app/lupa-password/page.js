@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { HorizonBands } from "@/components/HorizonBands";
 import { BRAND } from "@/lib/brand";
 import { useLiveBrand } from "@/lib/useLiveBrand";
 
@@ -93,37 +94,40 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDF8F3] text-[#141414] flex flex-col selection:bg-[#D94E32]/15 selection:text-[#141414]">
-      <header className="w-full border-b border-stone-200/80 px-4 sm:px-8 lg:px-12 py-4 flex items-center justify-between">
-        <Link href={localePath("/")} className="flex items-center">
-          <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_titikfokus.svg"} alt={brandDisplay} className="h-8 sm:h-9 w-auto" />
-        </Link>
-        <Link href={localePath("/login")} className="text-sm font-semibold text-stone-600 hover:text-[#141414] transition">
-          ← Kembali ke Login
-        </Link>
+    <div className="min-h-screen bg-white text-[#111111] flex flex-col">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12 py-3.5 flex items-center justify-between">
+          <Link href={localePath("/")} className="flex items-center min-h-[44px]">
+            <img src={liveBrand.logoUrl || BRAND.logoUrl || "/logo_selasar.png"} alt={brandDisplay} width={132} height={36} className="h-8 sm:h-9 w-auto" />
+          </Link>
+          <Link href={localePath("/login")} className="inline-flex items-center min-h-[44px] text-xs font-bold uppercase tracking-wider text-neutral-600 hover:text-[#111111] transition">
+            Kembali ke Login
+          </Link>
+        </div>
+        <HorizonBands thin />
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
+      <main className="flex-1 flex items-center justify-center px-4 py-12 bg-[#FAFAFA]">
         <div className="w-full max-w-md space-y-6">
           <div className="space-y-2 text-center">
-            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold tracking-[-0.02em] text-[#141414]">
+            <h1 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#111111]">
               Atur ulang password
             </h1>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-neutral-600">
               {step === 1
                 ? "Kami akan mengirimkan 6 digit kode verifikasi ke email Anda."
                 : `Masukkan kode OTP yang dikirim ke ${email} beserta password baru.`}
             </p>
           </div>
 
-          <div className="rounded-xl bg-white border border-stone-200 p-6 sm:p-8 space-y-5">
+          <div className="rounded-xl bg-white border border-dashed border-neutral-300 p-6 sm:p-8 space-y-5">
             {errorMsg && (
-              <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-700">
+              <div role="alert" className="rounded bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-800">
                 {errorMsg}
               </div>
             )}
             {successMsg && (
-              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-700">
+              <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800">
                 {successMsg}
               </div>
             )}
@@ -131,7 +135,7 @@ export default function ResetPasswordPage() {
             {step === 1 ? (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="reset-email" className="block text-sm font-bold text-[#141414]">
+                  <label htmlFor="reset-email" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                     Email Terdaftar
                   </label>
                   <input
@@ -141,13 +145,13 @@ export default function ResetPasswordPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="nama@email.com"
-                    className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-3 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                    className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-full bg-[#D94E32] py-3.5 text-sm font-bold text-white hover:bg-[#c44228] transition disabled:opacity-50"
+                  className="w-full min-h-[46px] rounded bg-[#0B0B0C] py-3 text-xs font-bold uppercase tracking-[0.09em] text-white hover:bg-[#27272A] transition disabled:opacity-50"
                 >
                   {loading ? "Mengirim OTP..." : "Kirim Kode Verifikasi"}
                 </button>
@@ -155,7 +159,7 @@ export default function ResetPasswordPage() {
             ) : (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="reset-otp" className="block text-sm font-bold text-[#141414]">
+                  <label htmlFor="reset-otp" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                     Kode OTP (6 Digit)
                   </label>
                   <input
@@ -167,12 +171,12 @@ export default function ResetPasswordPage() {
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                     placeholder="000000"
-                    className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-[#141414] focus:border-[#141414] focus:bg-white focus:outline-none"
+                    className="w-full min-h-[48px] rounded border border-neutral-300 bg-white px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-[#111111] focus:border-[#0B0B0C] focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="reset-new-pw" className="block text-sm font-bold text-[#141414]">
+                  <label htmlFor="reset-new-pw" className="block text-xs font-bold uppercase tracking-wider text-[#111111]">
                     Password Baru
                   </label>
                   <input
@@ -182,14 +186,14 @@ export default function ResetPasswordPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Minimal 6 karakter"
-                    className="w-full rounded-lg border border-stone-300 bg-[#FDF8F3]/50 px-4 py-3 text-sm text-[#141414] placeholder-stone-400 focus:border-[#141414] focus:bg-white focus:outline-none"
+                    className="w-full min-h-[44px] rounded border border-neutral-300 bg-white px-4 py-2.5 text-sm text-[#111111] placeholder-neutral-400 focus:border-[#0B0B0C] focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-full bg-[#D94E32] py-3.5 text-sm font-bold text-white hover:bg-[#c44228] transition disabled:opacity-50"
+                  className="w-full min-h-[46px] rounded bg-[#0B0B0C] py-3 text-xs font-bold uppercase tracking-[0.09em] text-white hover:bg-[#27272A] transition disabled:opacity-50"
                 >
                   {loading ? "Menyimpan..." : "Simpan Password Baru"}
                 </button>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DeskChairVisual, isFacilityCategory } from "@/components/DeskChairVisual";
+import { exportShiftClosingExcel } from "@/lib/excel-export";
 
 const formatRupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 
@@ -51,6 +52,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedPayment, setSelectedPayment] = useState("Tunai");
   const [cashReceived, setCashReceived] = useState("");
+  const [exportingShift, setExportingShift] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -285,11 +287,14 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
   return (
     <div className="space-y-5">
       {/* Header & Filter Waktu Coworking */}
-      <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-[0_2px_12px_-4px_var(--brand-primary-shadow)] space-y-4">
+      <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Kasir POS Reservasi Ruang (Walk-In)</h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+              Point of Sale (Walk-In)
+            </p>
+            <h2 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#0B0B0C]">Kasir POS Reservasi Ruang (Walk-In)</h2>
+            <p className="text-[11px] text-neutral-500">
               Pilih tanggal, jam sewa, dan lantai, lalu pilih meja yang tersedia dan selesaikan pembayaran.
             </p>
           </div>
@@ -299,12 +304,12 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
               value={posDate}
               min={todayStr}
               onChange={(e) => setPosDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
             />
             <select
               value={startHour}
               onChange={(e) => setStartHour(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
             >
               {availableHours.map((h) => (
                 <option key={h.value} value={h.value} disabled={h.disabled}>
@@ -315,7 +320,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
             <select
               value={effectiveDuration}
               onChange={(e) => setDurationHours(Number(e.target.value))}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+              className="px-3 py-1.5 rounded-xl border border-neutral-300 text-xs font-semibold text-neutral-700 bg-white"
             >
               {Array.from({ length: Math.min(6, maxDuration) }, (_, idx) => idx + 1).map((dur) => (
                 <option key={dur} value={dur}>
@@ -327,9 +332,26 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
               type="button"
               onClick={loadAvailability}
               disabled={loadingMap}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-neutral-300 bg-[#FAFAFA] hover:bg-neutral-100 text-xs font-semibold text-[#0B0B0C] transition cursor-pointer"
             >
               {loadingMap ? "Memuat..." : "Segarkan Denah"}
+            </button>
+            <button
+              type="button"
+              disabled={exportingShift}
+              onClick={async () => {
+                setExportingShift(true);
+                try {
+                  await exportShiftClosingExcel({ date: posDate });
+                } catch (err) {
+                  setErrorMsg(err?.message || "Gagal mengekspor laporan shift.");
+                } finally {
+                  setExportingShift(false);
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-xl border border-[#0B0B0C] bg-[#0B0B0C] hover:bg-[#DF4A26] hover:border-[#DF4A26] text-xs font-bold text-white disabled:opacity-50 transition cursor-pointer"
+            >
+              {exportingShift ? "Menyiapkan..." : "Tutup Shift (.xlsx)"}
             </button>
           </div>
         </div>
@@ -349,13 +371,13 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                   type="button"
                   onClick={() => setActiveFloorId(f.id)}
                   className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center gap-2 ${isSelected
-                    ? "bg-[#D94E32] text-white border-[#D94E32] shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                    ? "bg-[#0B0B0C] text-white border-[#0B0B0C] shadow-xs"
+                    : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
                     }`}
                 >
                   <span>{f.name}</span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${isSelected ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
                       }`}
                   >
                     {availableCount}/{bookableDesks.length} tersedia
@@ -370,17 +392,17 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
       {/* Main Split Grid: Floor Map (Left) + Cashier Checkout (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Denah Meja */}
-        <div className="lg:col-span-7 rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <div className="lg:col-span-7 rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-100">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-[#0B0B0C]">
                 Denah {activeFloor?.name || "Lantai"} • {startHour}–{endHour} WIB
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-neutral-500">
                 Klik meja tersedia untuk memilih (bisa memilih meja lintas lantai).
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-neutral-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
                 Individual Desk
@@ -390,28 +412,28 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                 Group Desk
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#D94E32]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DF4A26]" />
                 Dipilih
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-stone-300" />
+                <span className="w-2.5 h-2.5 rounded-full bg-neutral-300" />
                 Terisi
               </span>
             </div>
           </div>
 
           {loadingMap ? (
-            <div className="py-16 text-center text-xs text-slate-400">
+            <div className="py-16 text-center text-xs text-neutral-400">
               Memuat ketersediaan meja...
             </div>
           ) : !activeFloor || (activeFloor.desks || []).length === 0 ? (
-            <div className="py-16 text-center text-xs text-slate-400">
+            <div className="py-16 text-center text-xs text-neutral-400">
               Belum ada meja pada lantai ini.
             </div>
           ) : (
             <div className="overflow-x-auto pb-2">
               <div
-                className="grid gap-2 rounded-2xl border border-stone-200 bg-[#FDF8F3]/70 p-4 min-w-[640px]"
+                className="grid gap-2 rounded-2xl border border-dashed border-neutral-300 bg-[#FAFAFA] p-4 min-w-[640px]"
                 style={{
                   gridTemplateColumns: `repeat(${gridCols}, minmax(60px, 1fr))`,
                   gridTemplateRows: `repeat(${gridRows}, 72px)`,
@@ -443,7 +465,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                             gridColumn: `${x + 1} / span ${Number(occ.width_cells) || 1}`,
                             gridRow: `${y + 1} / span ${Number(occ.height_cells) || 1}`,
                           }}
-                          className="p-1 flex flex-col items-center justify-center text-center text-stone-600 select-none"
+                          className="p-1 flex flex-col items-center justify-center text-center text-neutral-600 select-none"
                           title={occ.desk_number}
                         >
                           <DeskChairVisual category={occ.space_category} />
@@ -483,10 +505,10 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                         />
                         <span
                           className={`text-[9px] font-semibold mt-0.5 ${occ.isBooked
-                            ? "text-stone-400"
+                            ? "text-neutral-400"
                             : isSelected
-                              ? "text-[#D94E32] font-bold"
-                              : "text-stone-600"
+                              ? "text-[#C2410C] font-bold"
+                              : "text-neutral-600"
                             }`}
                         >
                           {occ.isBooked ? "Terisi" : `${formatRupiah(occ.hourly_price)}/j`}
@@ -502,9 +524,9 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
 
         {/* Right: Ringkasan & Pembayaran */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-2xl bg-white p-5 border border-[var(--brand-primary-border)] shadow-2xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900">Ringkasan Kasir</h3>
+          <div className="rounded-2xl bg-white p-5 border border-dashed border-neutral-300 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
+              <h3 className="text-sm font-bold text-[#0B0B0C]">Ringkasan Kasir</h3>
               {selectedDesks.length > 0 && (
                 <button
                   type="button"
@@ -517,7 +539,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
             </div>
 
             {selectedDesks.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+              <div className="py-6 text-center text-xs text-neutral-400 border border-dashed border-neutral-300 rounded-xl">
                 Pilih minimal 1 meja pada denah di sebelah kiri.
               </div>
             ) : (
@@ -527,24 +549,24 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                   return (
                     <div
                       key={d.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#FDF8F3] border border-stone-200 text-xs"
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAFAFA] border border-dashed border-neutral-300 text-xs"
                     >
                       <div>
-                        <span className="font-bold text-slate-900">
+                        <span className="font-bold text-[#0B0B0C]">
                           {d.desk_number || `${d.row_label}${d.seat_number}`}
                         </span>
-                        <span className="text-[11px] text-slate-500 ml-1.5">
+                        <span className="text-[11px] text-neutral-500 ml-1.5">
                           ({d.floorName}) • {effectiveDuration} jam
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums text-slate-900">
+                        <span className="font-bold tabular-nums text-[#0B0B0C]">
                           {formatRupiah(unitTotal)}
                         </span>
                         <button
                           type="button"
                           onClick={() => toggleDesk(d, { name: d.floorName })}
-                          className="text-slate-400 hover:text-rose-600 text-xs font-bold cursor-pointer"
+                          className="text-neutral-400 hover:text-rose-600 text-xs font-bold cursor-pointer"
                         >
                           ✕
                         </button>
@@ -557,7 +579,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
 
             {/* Metode Pembayaran */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
+              <label className="block text-[11px] font-semibold text-neutral-700 mb-1.5">
                 Metode Pembayaran
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -565,8 +587,8 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                   type="button"
                   onClick={() => setSelectedPayment("Tunai")}
                   className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${selectedPayment === "Tunai"
-                    ? "bg-[#D94E32] text-white border-[#D94E32]"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                    ? "bg-[#0B0B0C] text-white border-[#0B0B0C]"
+                    : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
                     }`}
                 >
                   Tunai (Cash)
@@ -577,8 +599,8 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                     type="button"
                     onClick={() => setSelectedPayment(pm.name)}
                     className={`px-3 py-2 rounded-xl border text-xs font-bold truncate transition cursor-pointer ${selectedPayment === pm.name
-                      ? "bg-[#D94E32] text-white border-[#D94E32]"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                      ? "bg-[#0B0B0C] text-white border-[#0B0B0C]"
+                      : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
                       }`}
                   >
                     {pm.name}
@@ -590,7 +612,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
             {selectedPayment === "Tunai" && (
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                     Uang Diterima
                   </label>
                   <input
@@ -599,14 +621,14 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                     placeholder={String(totalPayable || 0)}
                     value={cashReceived}
                     onChange={(e) => setCashReceived(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-xs tabular-nums bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                     Kembalian
                   </label>
-                  <div className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold tabular-nums text-emerald-700">
+                  <div className="px-3 py-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] text-xs font-bold tabular-nums text-emerald-700">
                     {formatRupiah(changeAmount)}
                   </div>
                 </div>
@@ -614,20 +636,20 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
             )}
 
             {/* Total Breakdown */}
-            <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
-              <div className="flex justify-between text-slate-500">
+            <div className="pt-3 border-t border-neutral-100 space-y-1.5 text-xs">
+              <div className="flex justify-between text-neutral-500">
                 <span>Subtotal ({selectedDesks.length} meja × {effectiveDuration} jam)</span>
                 <span className="tabular-nums font-semibold">{formatRupiah(subtotal)}</span>
               </div>
               {channelFee > 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-neutral-500">
                   <span>Biaya Layanan Pembayaran</span>
                   <span className="tabular-nums font-semibold">{formatRupiah(channelFee)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm font-black text-slate-900 pt-1">
+              <div className="flex justify-between text-sm font-black text-[#0B0B0C] pt-1">
                 <span>Total Bayar</span>
-                <span className="tabular-nums text-[#D94E32]">{formatRupiah(totalPayable)}</span>
+                <span className="tabular-nums text-[#C2410C]">{formatRupiah(totalPayable)}</span>
               </div>
             </div>
 
@@ -641,7 +663,7 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
               type="button"
               onClick={handleCheckout}
               disabled={selectedDesks.length === 0 || isSubmitting}
-              className="w-full py-3 rounded-xl bg-[#D94E32] hover:bg-[#c44228] text-white font-bold text-xs shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full py-3 rounded-xl bg-[#0B0B0C] hover:bg-[#DF4A26] text-white font-bold text-xs shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? "Memproses..." : "Proses Pembayaran & Buat Reservasi"}
             </button>
@@ -649,13 +671,13 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
 
           {/* Struk / Receipt */}
           {receipt && (
-            <div className="rounded-2xl bg-white p-5 border border-emerald-200 shadow-2xs space-y-3">
+            <div className="rounded-2xl bg-white p-5 border border-emerald-200 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
                     KODE RESERVASI
                   </span>
-                  <span className="text-lg font-black tabular-nums text-slate-900">
+                  <span className="text-lg font-black tabular-nums text-[#0B0B0C]">
                     {receipt.bookingCode}
                   </span>
                 </div>
@@ -669,28 +691,28 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                 </span>
               </div>
 
-              <div className="text-xs space-y-1 text-slate-600 border-t border-slate-100 pt-2.5">
+              <div className="text-xs space-y-1 text-neutral-600 border-t border-neutral-100 pt-2.5">
                 <div className="flex justify-between">
                   <span>Lantai</span>
-                  <span className="font-semibold text-slate-900">{receipt.floorName}</span>
+                  <span className="font-semibold text-[#0B0B0C]">{receipt.floorName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Tanggal & Jam</span>
-                  <span className="font-semibold text-slate-900 tabular-nums">
+                  <span>Tanggal &amp; Jam</span>
+                  <span className="font-semibold text-[#0B0B0C] tabular-nums">
                     {receipt.bookingDate} • {receipt.timeRange}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span>Meja / Kursi</span>
-                  <span className="font-semibold text-slate-900 text-right">{receipt.desks.join(", ")}</span>
+                  <span className="font-semibold text-[#0B0B0C] text-right">{receipt.desks.join(", ")}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Metode</span>
-                  <span className="font-semibold text-slate-900">{receipt.paymentMethod}</span>
+                  <span className="font-semibold text-[#0B0B0C]">{receipt.paymentMethod}</span>
                 </div>
-                <div className="flex justify-between font-bold text-slate-900 pt-1">
+                <div className="flex justify-between font-bold text-[#0B0B0C] pt-1">
                   <span>Total</span>
-                  <span className="tabular-nums text-[#D94E32]">{formatRupiah(receipt.totalAmount)}</span>
+                  <span className="tabular-nums text-[#C2410C]">{formatRupiah(receipt.totalAmount)}</span>
                 </div>
                 {receipt.changeAmount > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
@@ -705,13 +727,13 @@ export default function AdminPosTab({ selectedDate, onBookingComplete }) {
                   <img
                     src={receipt.qrDataUri || receipt.qrCodeUrl}
                     alt="QR Pembayaran"
-                    className="w-40 h-40 mx-auto rounded-xl border border-slate-200 p-1 bg-white"
+                    className="w-40 h-40 mx-auto rounded-xl border border-neutral-300 p-1 bg-white"
                   />
                   <button
                     type="button"
                     onClick={handleRefreshReceiptStatus}
                     disabled={isCheckingStatus}
-                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-xs font-bold text-[#0B0B0C] transition cursor-pointer"
                   >
                     {isCheckingStatus ? "Memeriksa..." : "Cek Status Pembayaran"}
                   </button>

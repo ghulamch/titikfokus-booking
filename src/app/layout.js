@@ -22,7 +22,7 @@ export default function RootLayout({ children }) {
           href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css"
         />
       </head>
-      <body className="min-h-full flex flex-col bg-[#FDF8F3] text-[#141414] font-['Plus_Jakarta_Sans',sans-serif]">
+      <body className="min-h-full flex flex-col bg-white text-[#111111] font-['Plus_Jakarta_Sans',sans-serif]">
         <BrandStyleSync />
         {children}
       </body>
