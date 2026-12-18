@@ -459,7 +459,7 @@ export async function GET(request) {
            LEFT JOIN public.booking_desks bd ON bd.desk_id = dk.id
            LEFT JOIN public.bookings b ON bd.booking_id = b.id
            ${floorId ? "WHERE dk.room_id = $1" : ""}
-           GROUP BY dk.id, rm.name, rm.floor_number
+           GROUP BY dk.id, rm.id, rm.name, rm.floor_number
            ORDER BY COALESCE(rm.floor_number, rm.id) ASC, dk.desk_number ASC, dk.id ASC`,
           floorParams
         ),

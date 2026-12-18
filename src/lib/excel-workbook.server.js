@@ -142,7 +142,7 @@ function computeAutoWidths(columns, rows) {
     const headerLen = String(col.header || "").length + 5; // reserve space for AutoFilter arrow
     let maxDataLen = 0;
     for (let i = 0; i < rows.length; i += 1) {
-      const raw = typeof col.value === "function" ? col.value(rows[i], i, 10 + i, colLetHelper) : rows[i][col.key];
+      const raw = typeof col.value === "function" ? col.value(rows[i], i, 5 + i, colLetHelper) : rows[i][col.key];
       let display = raw;
       if (col.statusBadge) {
         const key = String(raw || "").trim().toUpperCase();
@@ -194,140 +194,36 @@ function buildStyledSheet(
 
   // Column A gutter + auto-fitted data columns
   const autoWidths = computeAutoWidths(columns, rows);
-  ws.columns = [{ width: 3 }, ...autoWidths.map((w) => ({ width: w }))];
+  ws.columns = [{ width: 2 }, ...autoWidths.map((w) => ({ width: w }))];
 
-  // Top breathing space
-  ws.getRow(1).height = 10;
+  // Row 1: Simple Report Title (plain, no banner/stripe)
+  ws.mergeCells(`${startLet}1:${endLet}1`);
+  ws.getRow(1).height = 24;
+  const titleCell = ws.getCell(`${startLet}1`);
+  titleCell.value = `${reportTitle} - ${theme.brandTitle}`;
+  titleCell.font = { name: FONT_FAMILY, size: 12, bold: true, color: { argb: theme.ink } };
+  titleCell.alignment = { vertical: "middle", horizontal: "left" };
 
-  // Row 2: Clean Executive Brand Title Banner
+  // Row 2: Simple Filter & Print Metadata Line
   ws.mergeCells(`${startLet}2:${endLet}2`);
-  ws.getRow(2).height = 36;
-  const titleCell = ws.getCell(`${startLet}2`);
-  titleCell.value = `${theme.brandTitle.toUpperCase()}   |   ${reportTitle.toUpperCase()}`;
-  titleCell.font = { name: FONT_FAMILY, size: 13.5, bold: true, color: { argb: theme.white } };
-  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.primary } };
-  titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-
-  // Row 3: Crisp 4pt Accent Stripe
-  ws.mergeCells(`${startLet}3:${endLet}3`);
-  ws.getRow(3).height = 5;
-  ws.getCell(`${startLet}3`).fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.accent } };
-
-  // Row 4: Subtitle + Print Metadata
-  const metaSplitCol = startCol + Math.max(1, Math.floor(dataColCount * 0.62)) - 1;
-  const metaSplitLet = getColLetter(metaSplitCol);
-  const metaRightStartLet = getColLetter(metaSplitCol + 1);
-
-  ws.mergeCells(`${startLet}4:${metaSplitLet}4`);
-  ws.getRow(4).height = 24;
-  const subCell = ws.getCell(`${startLet}4`);
-  subCell.value = subtitle;
-  subCell.font = { name: FONT_FAMILY, size: 9.5, bold: true, color: { argb: theme.ink } };
-  subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.zebra } };
-  subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-
-  if (metaSplitCol < endCol) {
-    ws.mergeCells(`${metaRightStartLet}4:${endLet}4`);
-  }
-  const printedCell = ws.getCell(`${metaRightStartLet}4`);
-  printedCell.value = `Dicetak: ${formatPrintedAt()}  •  ${sanitizeCell(exportedBy)}`;
-  printedCell.font = { name: FONT_FAMILY, size: 8.5, italic: true, color: { argb: theme.inkSubtle } };
-  printedCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.zebra } };
-  printedCell.alignment = { vertical: "middle", horizontal: "right", indent: 1 };
-
-  // Row 5: Active Filters Pill Row
-  ws.mergeCells(`${startLet}5:${endLet}5`);
-  ws.getRow(5).height = 22;
-  const filterCell = ws.getCell(`${startLet}5`);
-  filterCell.value = `Filter Aktif:  ${sanitizeCell(filterSummary)}`;
-  filterCell.font = { name: FONT_FAMILY, size: 9, color: { argb: theme.inkMuted } };
-  filterCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.surface } };
-  filterCell.alignment = { vertical: "middle", horizontal: "left", indent: 1, wrapText: true };
+  ws.getRow(2).height = 18;
+  const metaCell = ws.getCell(`${startLet}2`);
+  metaCell.value = `${sanitizeCell(filterSummary)}  |  Dicetak: ${formatPrintedAt()} (${sanitizeCell(exportedBy)})`;
+  metaCell.font = { name: FONT_FAMILY, size: 8.5, color: { argb: theme.inkSubtle } };
+  metaCell.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
   for (let c = startCol; c <= endCol; c += 1) {
-    ws.getRow(5).getCell(c).border = {
+    ws.getRow(2).getCell(c).border = {
       bottom: { style: "thin", color: { argb: theme.borderStrong } },
     };
   }
 
-  let currentRowIdx = 6;
+  // Row 3: Minimal spacer
+  ws.getRow(3).height = 8;
 
-  // Separated KPI Cards Strip (with distinct white cards + top accent borders)
-  if (kpis.length > 0) {
-    ws.getRow(currentRowIdx).height = 10;
-    currentRowIdx += 1;
-
-    const labelRow = ws.getRow(currentRowIdx);
-    const valueRow = ws.getRow(currentRowIdx + 1);
-    labelRow.height = 18;
-    valueRow.height = 28;
-
-    const span = Math.max(1, Math.floor(dataColCount / kpis.length));
-    kpis.forEach((kpi, idx) => {
-      const cStart = startCol + idx * span;
-      const cEnd = idx === kpis.length - 1 ? endCol : Math.min(endCol, cStart + span - 1);
-      if (cStart > endCol) return;
-
-      // Leave 1 thin visual divider look via borders; merge card cells cleanly
-      const sLet = getColLetter(cStart);
-      const eLet = getColLetter(cEnd);
-      if (cEnd > cStart) {
-        ws.mergeCells(`${sLet}${currentRowIdx}:${eLet}${currentRowIdx}`);
-        ws.mergeCells(`${sLet}${currentRowIdx + 1}:${eLet}${currentRowIdx + 1}`);
-      }
-
-      const lCell = ws.getCell(`${sLet}${currentRowIdx}`);
-      lCell.value = kpi.label.toUpperCase();
-      lCell.font = { name: FONT_FAMILY, size: 8, bold: true, color: { argb: theme.inkSubtle } };
-      lCell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: kpi.accent ? theme.accentSoft : theme.zebra },
-      };
-      lCell.alignment = { vertical: "bottom", horizontal: "left", indent: 1 };
-
-      const vCell = ws.getCell(`${sLet}${currentRowIdx + 1}`);
-      vCell.value = sanitizeCell(kpi.value);
-      vCell.font = {
-        name: FONT_FAMILY,
-        size: 13,
-        bold: true,
-        color: { argb: kpi.accent ? theme.accent : theme.primary },
-      };
-      if (kpi.numFmt) vCell.numFmt = kpi.numFmt;
-      vCell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: kpi.accent ? theme.accentSoft : theme.white },
-      };
-      vCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-
-      const accentBorder = { style: "medium", color: { argb: kpi.accent ? theme.accent : theme.primary } };
-      const cardBorder = { style: "thin", color: { argb: theme.borderStrong } };
-
-      for (let c = cStart; c <= cEnd; c += 1) {
-        labelRow.getCell(c).border = {
-          top: accentBorder,
-          left: c === cStart ? cardBorder : undefined,
-          right: c === cEnd ? cardBorder : undefined,
-        };
-        valueRow.getCell(c).border = {
-          bottom: cardBorder,
-          left: c === cStart ? cardBorder : undefined,
-          right: c === cEnd ? cardBorder : undefined,
-        };
-      }
-    });
-
-    currentRowIdx += 2;
-  }
-
-  ws.getRow(currentRowIdx).height = 12;
-  currentRowIdx += 1;
-
-  // Table Header Row
-  const headerRowIdx = currentRowIdx;
+  // Row 4: Table Header Row
+  const headerRowIdx = 4;
   const headerRow = ws.getRow(headerRowIdx);
-  headerRow.height = 30;
+  headerRow.height = 26;
   columns.forEach((col, cIdx) => {
     const cell = headerRow.getCell(startCol + cIdx);
     cell.value = col.header;
@@ -341,19 +237,19 @@ function buildStyledSheet(
     };
     cell.border = {
       top: { style: "thin", color: { argb: theme.primary } },
-      bottom: { style: "medium", color: { argb: theme.accent } },
-      left: { style: "thin", color: { argb: "FF1E3A6E" } },
-      right: { style: "thin", color: { argb: "FF1E3A6E" } },
+      bottom: { style: "thin", color: { argb: theme.primary } },
+      left: { style: "thin", color: { argb: theme.borderStrong } },
+      right: { style: "thin", color: { argb: theme.borderStrong } },
     };
   });
 
-  ws.views = [{ state: "frozen", ySplit: headerRowIdx, showGridLines: false }];
+  ws.views = [{ state: "frozen", ySplit: headerRowIdx, showGridLines: true }];
   ws.autoFilter = {
     from: { row: headerRowIdx, column: startCol },
     to: { row: headerRowIdx, column: endCol },
   };
 
-  currentRowIdx += 1;
+  let currentRowIdx = headerRowIdx + 1;
   const firstDataRowIdx = currentRowIdx;
 
   // Data Rows (minimalist horizontal dividers + crisp typography)
@@ -478,15 +374,6 @@ function buildStyledSheet(
     currentRowIdx += 1;
   }
 
-  // Subtle footer attribution line
-  currentRowIdx += 1;
-  ws.mergeCells(`${startLet}${currentRowIdx}:${endLet}${currentRowIdx}`);
-  ws.getRow(currentRowIdx).height = 18;
-  const noteCell = ws.getCell(`${startLet}${currentRowIdx}`);
-  noteCell.value = `Dokumen ini dihasilkan otomatis oleh sistem ${theme.brandTitle}  •  Data sesuai filter aktif pada panel admin.`;
-  noteCell.font = { name: FONT_FAMILY, size: 8.5, italic: true, color: { argb: theme.inkFaint } };
-  noteCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-
   return ws;
 }
 
@@ -501,39 +388,33 @@ export async function buildExcelBuffer(type, rows = [], options = {}) {
     const {
       cinemaName = "Semua Lantai",
       dateRange = "",
+      dateByLabel = "Tgl Transaksi",
+      categoryFilter = "Semua Kategori",
+      paymentFilter = "Semua Metode",
       statusFilter = "Semua Status",
+      sortLabel = "Terbaru",
       searchQuery = "",
       exportedBy = "Admin",
       meta = null,
     } = options;
 
     const paidRows = rows.filter((t) => (t.booking_status || t.status) === "PAID");
-    const pendingRows = rows.filter((t) => (t.booking_status || t.status) === "PENDING");
-    const paidRevenue =
-      meta?.totalRevenue ??
-      paidRows.reduce((sum, t) => sum + Number(t.total_amount ?? t.total_price ?? t.amount_paid ?? 0), 0);
-    const paidDesks = paidRows.reduce((sum, t) => sum + Number(t.total_desks ?? t.total_tickets ?? 0), 0);
 
     const filterParts = [
-      dateRange ? `Periode: ${dateRange}` : null,
+      dateRange ? `${dateByLabel}: ${dateRange}` : null,
       `Lantai: ${cinemaName}`,
+      `Kategori: ${categoryFilter}`,
+      `Metode: ${paymentFilter}`,
       `Status: ${statusFilter}`,
+      sortLabel && sortLabel !== "Terbaru" ? `Urutan: ${sortLabel}` : null,
       searchQuery ? `Cari: "${searchQuery}"` : null,
     ].filter(Boolean);
 
     buildStyledSheet(wb, theme, {
       sheetName: "Laporan Transaksi",
-      reportTitle: "Laporan Transaksi & Reservasi Ruang",
-      subtitle: "Ringkasan Pemesanan Meja/Ruang, Status Pembayaran, dan Realisasi Omzet Lunas",
+      reportTitle: "Laporan Transaksi",
       filterSummary: filterParts.join("  |  "),
       exportedBy,
-      kpis: [
-        { label: "Total Order", value: meta?.totalCount ?? rows.length, numFmt: "#,##0" },
-        { label: "Order Lunas", value: meta?.paidCount ?? paidRows.length, numFmt: "#,##0" },
-        { label: "Menunggu Bayar", value: meta?.pendingCount ?? pendingRows.length, numFmt: "#,##0" },
-        { label: "Meja Lunas", value: paidDesks, numFmt: "#,##0" },
-        { label: "Total Omzet Lunas", value: Number(paidRevenue || 0), numFmt: '"Rp "#,##0', accent: true },
-      ],
       columns: [
         { key: "no", header: "No", width: 8, minWidth: 8, align: "center", value: (_, i) => i + 1 },
         { key: "booking_code", header: "Kode Booking", width: 17, align: "center", bold: true },
@@ -572,6 +453,18 @@ export async function buildExcelBuffer(type, rows = [], options = {}) {
           width: 16,
           align: "center",
           value: (t) => (Array.isArray(t.desks) ? t.desks.join(", ") : t.desks_booked || t.seats_booked || "-"),
+        },
+        {
+          key: "desk_categories",
+          header: "Kategori Meja",
+          width: 18,
+          align: "center",
+          value: (t) => {
+            const raw = String(t.desk_categories || t.space_category || "INDIVIDUAL_DESK");
+            return raw
+              .replace(/INDIVIDUAL_DESK/g, "Individual Desk")
+              .replace(/GROUP_DESK/g, "Group Desk");
+          },
         },
         { key: "total_tickets", header: "Jumlah Meja", width: 12, align: "center", numFmt: "#,##0", value: (t) => Number(t.total_desks ?? t.total_tickets ?? 0) },
         { key: "payment_method", header: "Metode Bayar", width: 22, align: "center", value: (t) => t.payment_method || "QRIS" },

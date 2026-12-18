@@ -534,6 +534,11 @@ export default function AdminDashboardPage() {
   const [txEndDate, setTxEndDate] = useState("");
   const [txStatusFilter, setTxStatusFilter] = useState("ALL");
   const [txCinemaFilter, setTxCinemaFilter] = useState("ALL");
+  const [txCategoryFilter, setTxCategoryFilter] = useState("ALL");
+  const [txPaymentFilter, setTxPaymentFilter] = useState("ALL");
+  const [txDateByFilter, setTxDateByFilter] = useState("CREATED_AT");
+  const [txSortBy, setTxSortBy] = useState("NEWEST");
+  const [txPaymentOptions, setTxPaymentOptions] = useState([]);
   const [txSearch, setTxSearch] = useState("");
   const [isExportingExcel, setIsExportingExcel] = useState(false);
 
@@ -683,9 +688,13 @@ export default function AdminDashboardPage() {
       const params = new URLSearchParams();
       if (txStartDate) params.set("startDate", txStartDate);
       if (txEndDate) params.set("endDate", txEndDate);
+      if (txDateByFilter) params.set("dateBy", txDateByFilter);
 
       if (txCinemaFilter && txCinemaFilter !== "ALL") params.set("floorId", txCinemaFilter);
+      if (txCategoryFilter && txCategoryFilter !== "ALL") params.set("deskCategory", txCategoryFilter);
+      if (txPaymentFilter && txPaymentFilter !== "ALL") params.set("paymentMethod", txPaymentFilter);
       if (txStatusFilter && txStatusFilter !== "ALL") params.set("status", txStatusFilter);
+      if (txSortBy && txSortBy !== "NEWEST") params.set("sortBy", txSortBy);
       if (txSearch && txSearch.trim()) params.set("search", txSearch.trim());
       params.set("page", String(pageOverride));
       params.set("limit", String(PAGE_SIZE));
@@ -698,6 +707,9 @@ export default function AdminDashboardPage() {
       const json = await res.json();
       if (json.success) {
         setTransactions(json.transactions || []);
+        if (Array.isArray(json.filterOptions?.paymentMethods)) {
+          setTxPaymentOptions(json.filterOptions.paymentMethods);
+        }
         setTransactionsMeta(json.meta || {
           totalCount: 0,
           totalRevenue: 0,
@@ -724,13 +736,13 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     setTxPage(1);
-  }, [txStartDate, txEndDate, txStatusFilter, txCinemaFilter, txSearch]);
+  }, [txStartDate, txEndDate, txDateByFilter, txStatusFilter, txCinemaFilter, txCategoryFilter, txPaymentFilter, txSortBy, txSearch]);
 
   useEffect(() => {
     if (activeTab === "transactions" && !authChecking && currentUser) {
       fetchTransactions(txPage);
     }
-  }, [activeTab, txPage, txStartDate, txEndDate, txStatusFilter, txCinemaFilter, txSearch, authChecking, currentUser]);
+  }, [activeTab, txPage, txStartDate, txEndDate, txDateByFilter, txStatusFilter, txCinemaFilter, txCategoryFilter, txPaymentFilter, txSortBy, txSearch, authChecking, currentUser]);
 
   const fetchUsers = async (pageOverride = usersPage) => {
     setUsersLoading(true);
@@ -879,8 +891,12 @@ export default function AdminDashboardPage() {
       const params = new URLSearchParams({ export: "1" });
       if (txStartDate) params.set("startDate", txStartDate);
       if (txEndDate) params.set("endDate", txEndDate);
+      if (txDateByFilter) params.set("dateBy", txDateByFilter);
       if (txCinemaFilter && txCinemaFilter !== "ALL") params.set("floorId", txCinemaFilter);
+      if (txCategoryFilter && txCategoryFilter !== "ALL") params.set("deskCategory", txCategoryFilter);
+      if (txPaymentFilter && txPaymentFilter !== "ALL") params.set("paymentMethod", txPaymentFilter);
       if (txStatusFilter && txStatusFilter !== "ALL") params.set("status", txStatusFilter);
+      if (txSortBy && txSortBy !== "NEWEST") params.set("sortBy", txSortBy);
       if (txSearch && txSearch.trim()) params.set("search", txSearch.trim());
 
       const res = await fetch(`/api/admin/transactions?${params.toString()}`);
@@ -893,15 +909,36 @@ export default function AdminDashboardPage() {
       const filename = `Laporan_Transaksi_${BRAND_EXPORT_NAME}_${txStartDate}_sd_${txEndDate}.xlsx`;
       const statusLabelMap = {
         ALL: "Semua Status",
-        PAID: "Lunas (PAID)",
-        PENDING: "Menunggu (PENDING)",
-        CANCELLED: "Batal / Expired",
+        PAID: "Lunas",
+        PENDING: "Menunggu",
+        CANCELLED_GROUP: "Batal / Kedaluwarsa",
+        CANCELLED: "Batal",
+        EXPIRED: "Kedaluwarsa",
+      };
+      const categoryLabelMap = {
+        ALL: "Semua Kategori",
+        INDIVIDUAL_DESK: "Individual Desk",
+        GROUP_DESK: "Group Desk",
+      };
+      const dateByLabelMap = {
+        CREATED_AT: "Tgl Transaksi",
+        BOOKING_DATE: "Tgl Sewa",
+      };
+      const sortLabelMap = {
+        NEWEST: "Terbaru",
+        OLDEST: "Terlama",
+        HIGHEST: "Nominal Tertinggi",
+        LOWEST: "Nominal Terendah",
       };
       const success = await exportTransactionsToExcel(allRows, {
         filename,
         cinemaName: cinemaLabel,
         dateRange: `${txStartDate} s/d ${txEndDate}`,
+        dateByLabel: dateByLabelMap[txDateByFilter] || txDateByFilter,
+        categoryFilter: categoryLabelMap[txCategoryFilter] || txCategoryFilter,
+        paymentFilter: txPaymentFilter === "ALL" ? "Semua Metode" : txPaymentFilter,
         statusFilter: statusLabelMap[txStatusFilter] || txStatusFilter,
+        sortLabel: sortLabelMap[txSortBy] || txSortBy,
         searchQuery: txSearch.trim(),
         exportedBy: currentUser?.fullName || currentUser?.name || "Admin",
         meta: json.meta || transactionsMeta,
@@ -4836,13 +4873,53 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    <span className="text-[11px] text-neutral-600 tabular-nums bg-[#FAFAFA] border border-dashed border-neutral-300 px-2.5 py-1 rounded-lg">
-                      Periode: {txStartDate} s/d {txEndDate}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {(txCinemaFilter !== "ALL" ||
+                        txCategoryFilter !== "ALL" ||
+                        txPaymentFilter !== "ALL" ||
+                        txStatusFilter !== "ALL" ||
+                        txDateByFilter !== "CREATED_AT" ||
+                        txSortBy !== "NEWEST" ||
+                        txSearch.trim() !== "") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTxCinemaFilter("ALL");
+                            setTxCategoryFilter("ALL");
+                            setTxPaymentFilter("ALL");
+                            setTxStatusFilter("ALL");
+                            setTxDateByFilter("CREATED_AT");
+                            setTxSortBy("NEWEST");
+                            setTxSearch("");
+                          }}
+                          className="text-[11px] font-semibold text-[#C2410C] hover:text-[#0B0B0C] px-2.5 py-1 rounded-lg bg-amber-50/70 border border-amber-200/80 transition cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      )}
+                      <span className="text-[11px] text-neutral-600 tabular-nums bg-[#FAFAFA] border border-dashed border-neutral-300 px-2.5 py-1 rounded-lg">
+                        Periode: {txStartDate} s/d {txEndDate}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Row 2: Filter Inputs Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    {/* Date Basis */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                        Berdasarkan Tanggal
+                      </label>
+                      <select
+                        value={txDateByFilter}
+                        onChange={(e) => setTxDateByFilter(e.target.value)}
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
+                      >
+                        <option value="CREATED_AT">Tanggal Transaksi</option>
+                        <option value="BOOKING_DATE">Tanggal Sewa / Main</option>
+                      </select>
+                    </div>
+
                     {/* Start Date */}
                     <div>
                       <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
@@ -4883,12 +4960,47 @@ export default function AdminDashboardPage() {
                       <select
                         value={txCinemaFilter}
                         onChange={(e) => setTxCinemaFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
                       >
                         <option value="ALL">Semua Lantai</option>
                         {dashboardData?.studios?.map((st) => (
                           <option key={st.id} value={st.id}>
                             {st.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Desk Category Filter */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                        Kategori Meja
+                      </label>
+                      <select
+                        value={txCategoryFilter}
+                        onChange={(e) => setTxCategoryFilter(e.target.value)}
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
+                      >
+                        <option value="ALL">Semua Kategori</option>
+                        <option value="INDIVIDUAL_DESK">Individual Desk</option>
+                        <option value="GROUP_DESK">Group Desk</option>
+                      </select>
+                    </div>
+
+                    {/* Payment Method Filter */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                        Metode Bayar
+                      </label>
+                      <select
+                        value={txPaymentFilter}
+                        onChange={(e) => setTxPaymentFilter(e.target.value)}
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
+                      >
+                        <option value="ALL">Semua Metode</option>
+                        {(txPaymentOptions.length > 0 ? txPaymentOptions : ["CASH", "QRIS"]).map((pm) => (
+                          <option key={pm} value={pm}>
+                            {pm === "CASH" ? "Tunai (CASH)" : pm}
                           </option>
                         ))}
                       </select>
@@ -4902,38 +5014,59 @@ export default function AdminDashboardPage() {
                       <select
                         value={txStatusFilter}
                         onChange={(e) => setTxStatusFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
+                        className="w-full px-3 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
                       >
                         <option value="ALL">Semua Status</option>
-                        <option value="PAID">Lunas (PAID)</option>
-                        <option value="PENDING">Menunggu (PENDING)</option>
-                        <option value="CANCELLED">Batal (CANCELLED)</option>
+                        <option value="PAID">Lunas</option>
+                        <option value="PENDING">Menunggu Bayar</option>
+                        <option value="CANCELLED_GROUP">Batal / Kedaluwarsa</option>
+                        <option value="CANCELLED">Batal Saja</option>
+                        <option value="EXPIRED">Kedaluwarsa Saja</option>
                       </select>
                     </div>
 
-                    {/* Keyword Search */}
-                    <div>
-                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                        Pencarian
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          placeholder="Kode booking, nama..."
-                          value={txSearch}
-                          onChange={(e) => setTxSearch(e.target.value)}
-                          className="w-full px-3 py-2 pl-8 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
-                        />
-                        <IconSearch className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
-                        {txSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setTxSearch("")}
-                            className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-700"
-                          >
-                            <IconClose className="w-3 h-3" />
-                          </button>
-                        )}
+                    {/* Sort + Search */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                          Urutkan
+                        </label>
+                        <select
+                          value={txSortBy}
+                          onChange={(e) => setTxSortBy(e.target.value)}
+                          className="w-full px-2.5 py-2 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white cursor-pointer"
+                        >
+                          <option value="NEWEST">Terbaru</option>
+                          <option value="OLDEST">Terlama</option>
+                          <option value="HIGHEST">Nominal Tertinggi</option>
+                          <option value="LOWEST">Nominal Terendah</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                          Pencarian
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            placeholder="Kode, nama..."
+                            value={txSearch}
+                            onChange={(e) => setTxSearch(e.target.value)}
+                            className="w-full px-2.5 py-2 pl-7 border border-neutral-300 rounded-xl text-xs text-[#0B0B0C] focus:border-[#0B0B0C] focus:outline-none bg-white"
+                          />
+                          <IconSearch className="w-3.5 h-3.5 text-neutral-400 absolute left-2 top-2.5" />
+                          {txSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setTxSearch("")}
+                              className="absolute right-2 top-2.5 text-neutral-400 hover:text-neutral-700"
+                              aria-label="Hapus pencarian"
+                            >
+                              <IconClose className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -5057,8 +5190,13 @@ export default function AdminDashboardPage() {
                                   <span className="font-bold text-zinc-900 block text-xs tabular-nums">
                                     {t.desks_booked || t.seats_booked || "-"}
                                   </span>
-                                  <span className="text-[10px] text-zinc-500 tabular-nums">
+                                  <span className="text-[10px] text-zinc-500 tabular-nums block">
                                     {t.total_desks ?? t.total_tickets ?? 1} meja
+                                    {t.desk_categories
+                                      ? ` • ${String(t.desk_categories)
+                                          .replace(/INDIVIDUAL_DESK/g, "Individu")
+                                          .replace(/GROUP_DESK/g, "Grup")}`
+                                      : ""}
                                   </span>
                                 </td>
 
@@ -5076,16 +5214,39 @@ export default function AdminDashboardPage() {
 
                                 {/* Status Badge */}
                                 <td className="py-3 px-3 text-center whitespace-nowrap">
-                                  <span
-                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums tracking-wide ${isPaid
-                                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                                  {(() => {
+                                    const st = String(t.booking_status || "").toUpperCase();
+                                    const isExpired = st === "EXPIRED";
+                                    const badgeStyle = isPaid
+                                      ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
                                       : isPending
-                                        ? "bg-amber-50 text-amber-800 border border-amber-200/80"
-                                        : "bg-rose-50 text-rose-800 border border-rose-200/80"
-                                      }`}
-                                  >
-                                    {isPaid ? "● LUNAS" : isPending ? "⏳ MENUNGGU" : "✕ BATAL"}
-                                  </span>
+                                        ? "bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]"
+                                        : isExpired
+                                          ? "bg-[#F4F4F5] text-[#52525B] border-[#D4D4D8]"
+                                          : "bg-[#FFF1F2] text-[#9F1239] border-[#FECDD3]";
+                                    const dotStyle = isPaid
+                                      ? "bg-[#10B981]"
+                                      : isPending
+                                        ? "bg-[#F59E0B]"
+                                        : isExpired
+                                          ? "bg-[#71717A]"
+                                          : "bg-[#F43F5E]";
+                                    const label = isPaid
+                                      ? "Lunas"
+                                      : isPending
+                                        ? "Menunggu"
+                                        : isExpired
+                                          ? "Kedaluwarsa"
+                                          : "Batal";
+                                    return (
+                                      <span
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold tracking-tight ${badgeStyle}`}
+                                      >
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotStyle}`} aria-hidden="true" />
+                                        <span>{label}</span>
+                                      </span>
+                                    );
+                                  })()}
                                 </td>
                               </tr>
                             );

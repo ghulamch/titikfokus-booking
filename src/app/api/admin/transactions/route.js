@@ -11,8 +11,12 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
+    const dateBy = (searchParams.get("dateBy") || "CREATED_AT").toUpperCase();
     const status = searchParams.get("status");
     const floorId = searchParams.get("floorId");
+    const deskCategory = searchParams.get("deskCategory");
+    const paymentMethod = searchParams.get("paymentMethod");
+    const sortBy = (searchParams.get("sortBy") || "NEWEST").toUpperCase();
     const search = searchParams.get("search");
     const exportMode = searchParams.get("export") === "1";
     const page = Math.max(1, Number(searchParams.get("page") || 1) || 1);
@@ -24,19 +28,33 @@ export async function GET(request) {
     const conditions = [];
     const params = [];
 
-    if (startDate) {
-      params.push(`${startDate} 00:00:00`);
-      conditions.push(`b.created_at >= $${params.length}::timestamp`);
-    }
-
-    if (endDate) {
-      params.push(`${endDate} 23:59:59`);
-      conditions.push(`b.created_at <= $${params.length}::timestamp`);
+    if (dateBy === "BOOKING_DATE") {
+      if (startDate) {
+        params.push(startDate);
+        conditions.push(`COALESCE(b.booking_date, ts.slot_date, DATE(b.created_at AT TIME ZONE 'Asia/Jakarta')) >= $${params.length}::date`);
+      }
+      if (endDate) {
+        params.push(endDate);
+        conditions.push(`COALESCE(b.booking_date, ts.slot_date, DATE(b.created_at AT TIME ZONE 'Asia/Jakarta')) <= $${params.length}::date`);
+      }
+    } else {
+      if (startDate) {
+        params.push(`${startDate} 00:00:00`);
+        conditions.push(`(b.created_at AT TIME ZONE 'Asia/Jakarta') >= $${params.length}::timestamp`);
+      }
+      if (endDate) {
+        params.push(`${endDate} 23:59:59`);
+        conditions.push(`(b.created_at AT TIME ZONE 'Asia/Jakarta') <= $${params.length}::timestamp`);
+      }
     }
 
     if (status && status !== "ALL") {
-      params.push(status);
-      conditions.push(`b.status = $${params.length}`);
+      if (status === "CANCELLED_GROUP") {
+        conditions.push(`b.status IN ('CANCELLED', 'EXPIRED')`);
+      } else {
+        params.push(status);
+        conditions.push(`b.status = $${params.length}`);
+      }
     }
 
     if (floorId && floorId !== "ALL") {
@@ -51,6 +69,22 @@ export async function GET(request) {
       )`);
     }
 
+    if (deskCategory && deskCategory !== "ALL") {
+      params.push(deskCategory.toUpperCase());
+      const cIdx = params.length;
+      conditions.push(`EXISTS (
+        SELECT 1 FROM public.booking_desks bd_c
+        JOIN public.desks dk_c ON bd_c.desk_id = dk_c.id
+        WHERE bd_c.booking_id = b.id AND UPPER(COALESCE(dk_c.space_category, 'INDIVIDUAL_DESK')) = $${cIdx}
+      )`);
+    }
+
+    if (paymentMethod && paymentMethod !== "ALL") {
+      params.push(paymentMethod.toUpperCase());
+      const pmIdx = params.length;
+      conditions.push(`UPPER(COALESCE(p.payment_method, 'QRIS')) = $${pmIdx}`);
+    }
+
     if (search && search.trim() !== "") {
       params.push(`%${search.trim().toLowerCase()}%`);
       const pIdx = params.length;
@@ -61,6 +95,15 @@ export async function GET(request) {
         LOWER(COALESCE(sp.title, fl.name, 'Booking Ruang')) LIKE $${pIdx}
       )`);
     }
+
+    const orderByClause =
+      sortBy === "OLDEST"
+        ? "b.created_at ASC"
+        : sortBy === "HIGHEST"
+          ? "b.total_amount DESC, b.created_at DESC"
+          : sortBy === "LOWEST"
+            ? "b.total_amount ASC, b.created_at DESC"
+            : "b.created_at DESC";
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
@@ -95,6 +138,7 @@ export async function GET(request) {
         COALESCE(p.amount_paid, b.total_amount) AS amount_paid,
         TO_CHAR(p.paid_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS paid_at_formatted,
         COALESCE(bd_info.desks_list, '-') AS desks_booked,
+        COALESCE(bd_info.desk_categories, 'INDIVIDUAL_DESK') AS desk_categories,
         COALESCE(bd_info.total_desks, 1) AS total_desks
       FROM public.bookings b
       LEFT JOIN public.users u ON b.user_id = u.id
@@ -107,6 +151,7 @@ export async function GET(request) {
         SELECT
           string_agg(COALESCE(dk.desk_number, CONCAT(dk.row_label, dk.seat_number)), ', ' ORDER BY dr.name, dk.row_label, dk.seat_number) AS desks_list,
           string_agg(DISTINCT dr.name, ', ' ORDER BY dr.name) AS floors_list,
+          string_agg(DISTINCT COALESCE(dk.space_category, 'INDIVIDUAL_DESK'), ', ' ORDER BY COALESCE(dk.space_category, 'INDIVIDUAL_DESK')) AS desk_categories,
           count(*)::int AS total_desks
         FROM public.booking_desks bd
         JOIN public.desks dk ON bd.desk_id = dk.id
@@ -114,7 +159,7 @@ export async function GET(request) {
         WHERE bd.booking_id = b.id
       ) bd_info ON true
       ${whereClause}
-      ORDER BY b.created_at DESC
+      ORDER BY ${orderByClause}
       LIMIT $${params.length + 1} OFFSET $${params.length + 2};
     `;
 
@@ -132,6 +177,7 @@ export async function GET(request) {
       LEFT JOIN public.spaces sp ON ts.space_id = sp.id
       LEFT JOIN public.rooms rm ON ts.room_id = rm.id
       LEFT JOIN public.rooms fl ON b.floor_id = fl.id
+      LEFT JOIN public.payments p ON p.booking_id = b.id
       LEFT JOIN LATERAL (
         SELECT count(*)::int AS total_desks
         FROM public.booking_desks bd
@@ -140,9 +186,15 @@ export async function GET(request) {
       ${whereClause};
     `;
 
-    const [res, metaRes] = await Promise.all([
+    const [res, metaRes, pmRes] = await Promise.all([
       query(sql, [...params, limit, offset]),
       query(metaSql, params),
+      query(`
+        SELECT DISTINCT UPPER(COALESCE(payment_method, 'QRIS')) AS method
+        FROM public.payments
+        WHERE payment_method IS NOT NULL AND TRIM(payment_method) <> ''
+        ORDER BY method ASC
+      `),
     ]);
     const rows = res.rows;
     const m = metaRes.rows[0] || {};
@@ -157,6 +209,9 @@ export async function GET(request) {
         venue_name: VENUE_PROFILE.name,
         venue_city: VENUE_PROFILE.city,
       })),
+      filterOptions: {
+        paymentMethods: pmRes.rows.map((r) => r.method),
+      },
       meta: {
         totalCount,
         totalRevenue: Number(m.total_revenue || 0),
