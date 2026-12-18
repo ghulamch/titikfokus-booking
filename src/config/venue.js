@@ -1,6 +1,6 @@
 export const VENUE_PROFILE = {
   id: 1,
-  name: "Studyholic Tuban",
+  name: "Selasar Tuban",
   city: "TUBAN",
   address: "Jl. Dia memilih yang lain, Kab. Tuban",
   open_hours: "08:00 - 24:00 WIB",
